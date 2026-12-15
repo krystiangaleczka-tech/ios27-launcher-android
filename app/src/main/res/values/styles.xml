@@ -1,0 +1,12 @@
+<resources>
+    <style name="Theme.Luma" parent="android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">#181932</item>
+        <item name="android:windowSplashScreenBackground">#181932</item>
+        <item name="android:windowSplashScreenAnimatedIcon">@drawable/luma</item>
+        <item name="android:fontFamily">sans</item>
+        <item name="android:colorAccent">#BCDFFF</item>
+        <item name="android:windowLightStatusBar">false</item>
+        <item name="android:windowLightNavigationBar">false</item>
+        <item name="android:windowLayoutInDisplayCutoutMode">always</item>
+    </style>
+</resources>

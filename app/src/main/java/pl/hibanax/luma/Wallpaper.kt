@@ -1,0 +1,205 @@
+package pl.hibanax.luma
+
+import android.content.Context
+import android.graphics.*
+import android.net.Uri
+import java.io.File
+import java.security.MessageDigest
+import kotlin.math.*
+
+class Backdrop(val image: Bitmap, val frosted: Bitmap, val source: String) {
+    fun sample(x: Float, y: Float) =
+        image.getPixel(
+            (image.width * x).toInt().coerceIn(0, image.width - 1),
+            (image.height * y).toInt().coerceIn(0, image.height - 1),
+        )
+}
+
+object Pictures {
+    private val cache = android.util.LruCache<String, Bitmap>(4)
+
+    private fun file(c: Context, key: String): File {
+        require(hashPattern.matches(key))
+        return File(c.filesDir, "$key.jpg")
+    }
+
+    fun import(c: Context, uri: Uri): String {
+        val bitmap =
+            ImageDecoder.decodeBitmap(ImageDecoder.createSource(c.contentResolver, uri)) {
+                decoder,
+                info,
+                _ ->
+                val w = info.size.width
+                val h = info.size.height
+                val scale = min(1f, 2560f / max(w, h))
+                decoder.setTargetSize(max(1, (w * scale).toInt()), max(1, (h * scale).toInt()))
+                decoder.allocator = ImageDecoder.ALLOCATOR_SOFTWARE
+            }
+        val tmp = File.createTempFile("picked", ".jpg", c.cacheDir)
+        try {
+            tmp.outputStream().use { require(bitmap.compress(Bitmap.CompressFormat.JPEG, 94, it)) }
+            val key =
+                MessageDigest.getInstance("SHA-256").digest(tmp.readBytes()).joinToString("") {
+                    "%02x".format(it)
+                }
+            require(tmp.renameTo(file(c, key)) || file(c, key).exists())
+            return key
+        } finally {
+            tmp.delete()
+        }
+    }
+
+    fun exists(c: Context, key: String) =
+        key in papers || hashPattern.matches(key) && file(c, key).isFile
+
+    fun source(c: Context, key: String): Bitmap {
+        cache.get(key)?.let {
+            return it
+        }
+        val src =
+            if (key in papers) silk(key)
+            else requireNotNull(BitmapFactory.decodeFile(file(c, key).path))
+        cache.put(key, src)
+        return src
+    }
+
+    fun render(context: Context, p: Paper, width: Int, height: Int): Backdrop {
+        val src = source(context, p.source)
+        val factor = min(1f, 2560f / max(width, height))
+        val w = max(1, (width * factor).roundToInt())
+        val h = max(1, (height * factor).roundToInt())
+        val scale = max(w.toFloat() / src.width, h.toFloat() / src.height) * p.zoom
+        val image = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        Canvas(image).apply {
+            translate((w - src.width * scale) * p.x, (h - src.height * scale) * p.y)
+            scale(scale, scale)
+            drawBitmap(src, 0f, 0f, Paint(Paint.FILTER_BITMAP_FLAG))
+        }
+        // A small, prefiltered texture can be sampled by all glass surfaces without capturing the
+        // screen.
+        val small = Bitmap.createScaledBitmap(image, max(1, w / 6), max(1, h / 6), true)
+        val frosted = Bitmap.createScaledBitmap(small, max(2, w / 30), max(2, h / 30), true)
+        return Backdrop(
+            if (p.blur) Bitmap.createScaledBitmap(frosted, w, h, true) else image,
+            frosted,
+            p.source,
+        )
+    }
+
+    // Original palettes and Bézier contours. Generated once per background, away from the UI
+    // thread.
+    private fun silk(key: String): Bitmap {
+        val shades =
+            when (key) {
+                "tide" ->
+                    listOf(
+                        "062949",
+                        "0A89B0",
+                        "94EAD5",
+                        "00637D",
+                        "092041",
+                        "40D0DA",
+                        "07437B",
+                        "081C35",
+                    )
+                "sand" ->
+                    listOf(
+                        "4E3933",
+                        "AF7966",
+                        "FFDAAD",
+                        "A87355",
+                        "38272B",
+                        "E4A178",
+                        "52333B",
+                        "241C26",
+                    )
+                else ->
+                    listOf(
+                        "242047",
+                        "885197",
+                        "FFAA8A",
+                        "CE4C69",
+                        "421737",
+                        "F78972",
+                        "472856",
+                        "101329",
+                    )
+            }.map { Color.parseColor("#$it") }
+        val bitmap = Bitmap.createBitmap(1260, 2730, Bitmap.Config.ARGB_8888)
+        val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.DITHER_FLAG)
+        Canvas(bitmap).apply {
+            scale(1.26f, 1.26f)
+            fun fill(path: Path?, ax: Float, ay: Float, bx: Float, by: Float, vararg colors: Int) {
+                paint.shader =
+                    LinearGradient(
+                        ax,
+                        ay,
+                        bx,
+                        by,
+                        colors.map { shades[it] }.toIntArray(),
+                        null,
+                        Shader.TileMode.CLAMP,
+                    )
+                if (path == null) drawRect(0f, 0f, 1000f, 2200f, paint) else drawPath(path, paint)
+            }
+            fill(null, 150f, -50f, 800f, 1230f, 0, 1, 3, 2)
+            val arc =
+                Path().apply {
+                    moveTo(-10f, 1270f)
+                    cubicTo(440f, 790f, 840f, 1160f, 1020f, 130f)
+                    lineTo(1020f, 2200f)
+                    lineTo(-10f, 2200f)
+                    close()
+                }
+            fill(arc, 260f, 890f, 630f, 1510f, 2, 5, 3, 4)
+            val wave =
+                Path().apply {
+                    moveTo(-50f, 1740f)
+                    cubicTo(80f, 1000f, 1030f, 1240f, 1050f, 510f)
+                    lineTo(1050f, 2200f)
+                    lineTo(-50f, 2200f)
+                    close()
+                }
+            fill(wave, 420f, 1080f, 830f, 1840f, 2, 3, 4, 0)
+            for (i in 0..4) {
+                val n = i * 18f
+                val ribbon =
+                    Path().apply {
+                        moveTo(-50f, 1950f + n)
+                        cubicTo(100f + n, 1260f, 800f + n, 1370f + n, 1110f, 740f + n * 2)
+                        lineTo(1110f, 2200f)
+                        lineTo(-50f, 2200f)
+                        close()
+                    }
+                fill(
+                    ribbon,
+                    250f,
+                    1330f + n,
+                    720f,
+                    2020f,
+                    if (i == 0) 5 else 6,
+                    if (i == 4) 0 else 4,
+                    7,
+                )
+                paint.shader =
+                    LinearGradient(
+                        0f,
+                        1700f,
+                        900f,
+                        1150f,
+                        0x08FFFFFF,
+                        0x79FFFFFF,
+                        Shader.TileMode.CLAMP,
+                    )
+                paint.style = Paint.Style.STROKE
+                paint.strokeWidth = if (i == 0) 2f else .9f
+                drawPath(ribbon, paint)
+                paint.style = Paint.Style.FILL
+            }
+            paint.shader =
+                RadialGradient(910f, 550f, 730f, 0x60FFFFFF, 0x00FFFFFF, Shader.TileMode.CLAMP)
+            drawRect(0f, 0f, 1000f, 2200f, paint)
+        }
+        return bitmap
+    }
+}

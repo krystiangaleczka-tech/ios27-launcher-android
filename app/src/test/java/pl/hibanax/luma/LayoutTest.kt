@@ -1,0 +1,137 @@
+package pl.hibanax.luma
+
+import kotlin.random.Random
+import org.junit.Assert.*
+import org.junit.Test
+
+class LayoutTest {
+    private val apps = (1..48).map { "0/test.App$it" }
+    private val start = Layout().reconcile(apps, apps.takeLast(4)).verified()
+
+    @Test
+    fun startHasTwoWidgetsFourRowsAndSeparateDock() {
+        assertEquals(4, start.tiles.count { it.page == DOCK })
+        assertEquals(2, start.tiles.count { it.page == "one" && it.cards.isNotEmpty() })
+        assertEquals(16, start.tiles.count { it.page == "one" && it.isApp })
+        assertEquals(2, start.pages.size)
+        assertSame(start, start.insert(Tile(apps = listOf("extra")), DOCK))
+        assertEquals(3, start.insert(Tile.card(Card.Calendar, 4, 6)).verified().pages.size)
+    }
+
+    @Test
+    fun noSilentReinstallationOfRemovedIcons() {
+        val x = start.tiles.first { it.isApp }
+        val s = start.remove(x).copy(autoAdd = true).reconcile(apps + "new", emptyList())
+        assertFalse(s.tiles.any { it.apps == x.apps })
+        assertTrue(s.tiles.any { "new" in it.apps })
+        assertEquals(s, s.reconcile(listOf("new"), emptyList()))
+    }
+
+    @Test
+    fun tenItemFolderAndRemovalOfLast() {
+        val icons = start.tiles.filter { it.isApp && it.page == "one" }
+        val first = icons.first()
+        var s = start
+        for (t in icons.drop(1).take(9)) s = s.drop(t.id, first.page, first.slot).verified()
+        val f = s.tiles.first { it.id == first.id }
+        assertEquals(10, f.apps.size)
+        s = s.replace(f.copy(folder = "Łódź"))
+        for (key in f.apps) s = s.extract(s.tiles.first { it.id == first.id }, key).verified()
+        assertFalse(s.tiles.any { it.folder != null })
+        assertEquals(start.tiles.flatMap { it.apps }.sorted(), s.tiles.flatMap { it.apps }.sorted())
+    }
+
+    @Test
+    fun mixedOperationsPreserveContentsAndReload() {
+        var s = start
+        val random = Random(27)
+        repeat(250) { n ->
+            val t = s.tiles.filter { it.page != TODAY }.random(random)
+            s =
+                when (n % 6) {
+                    0 -> s.copy(pages = s.pages.reversed())
+                    1 ->
+                        s.update(
+                            s.profile.copy(
+                                look =
+                                    Look(large = n % 3 == 1, hue = n.toFloat(), style = Style.Tint)
+                            )
+                        )
+                    2 ->
+                        s.tiles.find { it.folder != null }?.let { s.extract(it, it.apps.first()) }
+                            ?: s
+                    3 -> s.select(s.pages.random(random))
+                    else -> s.drop(t.id, s.pages.random(random), random.nextInt(-2, 26))
+                }.verified()
+            assertEquals(
+                start.tiles.flatMap { it.apps }.sorted(),
+                s.tiles.flatMap { it.apps }.sorted(),
+            )
+            assertEquals(start.tiles.flatMap { it.cards }.size, s.tiles.flatMap { it.cards }.size)
+            assertEquals(s, decodeLayout(json.encodeToString(s).encodeToByteArray()))
+        }
+    }
+
+    @Test
+    fun corruptOrOverlappingStateIsRejected() {
+        val corrupt =
+            listOf(
+                start.copy(pages = emptyList()),
+                start.copy(tiles = start.tiles + start.tiles.first()),
+                start.copy(tiles = start.tiles + Tile(apps = listOf("other"))),
+                start.copy(active = "missing"),
+                start.update(start.profile.copy(hidden = start.pages.toSet())),
+                start.update(start.profile.copy(pairing = Pairing(home = Paper("../unsafe")))),
+            )
+        corrupt.forEach { assertThrows(IllegalArgumentException::class.java) { it.verified() } }
+        assertThrows(IllegalArgumentException::class.java) { decodeLayout("{".encodeToByteArray()) }
+    }
+
+    @Test
+    fun portableBackupForgetsBoundIdsAndUsage() {
+        val s =
+            start
+                .addPage()
+                .insert(Tile.card(Card.Host).copy(provider = "p/X", widgetId = 78))
+                .copy(timer = 100L, recent = apps.take(2))
+        val copy = decodeLayout(json.encodeToString(s).encodeToByteArray(), external = true)
+        assertTrue(copy.tiles.any { it.host && it.widgetId == null && it.provider == "p/X" })
+        assertTrue(copy.recent.isEmpty())
+        assertEquals(0L, copy.timer)
+    }
+
+    @Test
+    fun polishAndFocus() {
+        assertEquals("lodz", "ŁÓDŹ".indexKey())
+        assertEquals("zazolc gesla jazn", "Zażółć gęślą jaźń".indexKey())
+        val p = Profile("work", "Praca", hidden = setOf("one"))
+        val s = start.copy(profiles = start.profiles + p, active = p.id, until = 100)
+        assertEquals(start.pages.last(), s.current)
+        assertEquals("one", s.expire(100).current)
+    }
+
+    @Test
+    fun importIsExplicitAndChecksSchema() {
+        for (invalid in listOf("{}", "{\"version\":1}", json.encodeToString(Layout()))) {
+            assertThrows(IllegalArgumentException::class.java) {
+                decodeLayout(invalid.encodeToByteArray(), external = true)
+            }
+        }
+        val state =
+            start.copy(controls = start.controls.reversed(), timer = 313, recent = apps.take(4))
+        val copy =
+            decodeLayout(json.encodeToString(state.portable()).encodeToByteArray(), external = true)
+        assertEquals(state.portable(), copy)
+    }
+
+    @Test
+    fun stackIndexAndTemporaryComponentsSurviveReload() {
+        val cards = start.tiles.filter { it.page == "one" && it.cards.isNotEmpty() }
+        val combined = start.drop(cards[0].id, "one", cards[1].slot)
+        val stack = combined.tiles.single { it.cards.size == 2 }
+        val edited = combined.replace(stack.copy(index = 1))
+        val restored = decodeLayout(json.encodeToString(edited).encodeToByteArray())
+        assertEquals(cards.first().card, restored.tiles.first { it.id == stack.id }.card)
+        assertEquals(restored.tiles, restored.reconcile(apps.drop(12), emptyList()).tiles)
+    }
+}

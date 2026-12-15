@@ -1,0 +1,357 @@
+package pl.hibanax.luma
+
+import androidx.compose.foundation.*
+import androidx.compose.foundation.gestures.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.*
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.rounded.List
+import androidx.compose.material.icons.rounded.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.*
+import androidx.compose.ui.draw.*
+import androidx.compose.ui.geometry.*
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.graphics.*
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.*
+import androidx.compose.ui.semantics.*
+import androidx.compose.ui.text.font.*
+import androidx.compose.ui.unit.*
+import androidx.compose.ui.unit.IntOffset
+import kotlin.math.*
+
+@Composable
+fun HomeActivity.EditMenu() {
+    val page = layer?.key ?: state.current
+    Sheet("Edytuj", top = true) {
+        Option("Dodaj widżet", icon = Icons.Rounded.AddCircle) { open(Screen.Gallery, page) }
+        Option("Dostosuj", icon = Icons.Rounded.Edit) { open(Screen.Look) }
+        Option("Tapety i blokada", icon = Icons.Rounded.Lock) { open(Screen.Wallpapers) }
+        Option("Edytuj strony", icon = Icons.AutoMirrored.Rounded.List) { open(Screen.Pages) }
+        Option("Ustawienia Luma", icon = Icons.Rounded.Settings) { open(Screen.Settings) }
+    }
+}
+
+@Composable
+fun HomeActivity.Pages() {
+    var draft by remember { mutableStateOf(state) }
+    var selected by remember { mutableStateOf<String?>(null) }
+    var delta by remember { mutableStateOf(0f) }
+    val itemH = 116.dp
+    fun swap(from: Int, to: Int) {
+        if (to !in draft.pages.indices || from !in draft.pages.indices) return
+        val order = draft.pages.toMutableList()
+        order.add(to, order.removeAt(from))
+        draft = draft.copy(pages = order)
+    }
+    Sheet(
+        "Strony",
+        done = {
+            save(state.copy(pages = draft.pages, profiles = draft.profiles))
+            desktop()
+        },
+    ) {
+        Note(
+            "Przytrzymaj miniaturę, aby zmienić kolejność. Ukryte strony zostają w bieżącym profilu."
+        )
+        draft.pages.forEachIndexed { index, page ->
+            key(page) {
+                val visible = page in draft.visible
+                val tiles = state.tiles.filter { it.page == page }
+                Row(
+                    Modifier.fillMaxWidth()
+                        .height(108.dp)
+                        .zIndex(if (selected == page) 1f else 0f)
+                        .offset { IntOffset(0, if (selected == page) delta.roundToInt() else 0) }
+                        .clip(RoundedCornerShape(18.dp))
+                        .background(LocalContentColor.current.copy(.08f))
+                        .padding(8.dp),
+                    verticalAlignment = Alignment.CenterVertically,
+                ) {
+                    Box(
+                        Modifier.width(64.dp)
+                            .height(90.dp)
+                            .alpha(if (visible) 1f else .36f)
+                            .background(Ink, RoundedCornerShape(12.dp))
+                            .pointerInput(page) {
+                                detectDragGesturesAfterLongPress(
+                                    onDragStart = {
+                                        selected = page
+                                        delta = 0f
+                                    },
+                                    onDragEnd = {
+                                        swap(
+                                            index,
+                                            (index + (delta / itemH.toPx()).roundToInt()).coerceIn(
+                                                0,
+                                                draft.pages.lastIndex,
+                                            ),
+                                        )
+                                        selected = null
+                                    },
+                                    onDragCancel = { selected = null },
+                                ) { c, d ->
+                                    c.consume()
+                                    delta += d.y
+                                }
+                            }
+                    ) {
+                        tiles.forEach { t ->
+                            Box(
+                                Modifier.offset((5 + t.column * 14).dp, (5 + t.row * 13).dp)
+                                    .size((t.w * 14 - 3).dp, (t.h * 13 - 3).dp)
+                                    .background(
+                                        if (t.card == null) White.copy(.72f) else Sky,
+                                        RoundedCornerShape(3.dp),
+                                    )
+                            )
+                        }
+                    }
+                    Column(Modifier.weight(1f).padding(start = 8.dp)) {
+                        Text("Strona ${index+1}", fontWeight = FontWeight.Bold, maxLines = 1)
+                        Row {
+                            if (index > 0)
+                                IconButton({ swap(index, index - 1) }) {
+                                    Icon(Icons.Rounded.KeyboardArrowUp, "Wyżej")
+                                }
+                            if (index < draft.pages.lastIndex)
+                                IconButton({ swap(index, index + 1) }) {
+                                    Icon(Icons.Rounded.KeyboardArrowDown, "Niżej")
+                                }
+                            if (tiles.isEmpty() && draft.pages.size > 1)
+                                IconButton({ draft = draft.withoutPage(page) }) {
+                                    Icon(Icons.Rounded.Delete, "Usuń pustą stronę")
+                                }
+                        }
+                    }
+                    Checkbox(
+                        visible,
+                        {
+                            val hidden = draft.profile.hidden
+                            draft =
+                                draft.update(
+                                    draft.profile.copy(
+                                        hidden = if (visible) hidden + page else hidden - page
+                                    )
+                                )
+                        },
+                        enabled = !visible || draft.visible.size > 1,
+                        modifier =
+                            Modifier.semantics {
+                                contentDescription = "Widoczna strona ${index+1}"
+                            },
+                    )
+                }
+            }
+        }
+        Option("Dodaj stronę", icon = Icons.Rounded.Add) { draft = draft.addPage() }
+    }
+}
+
+@Composable
+fun HomeActivity.TileMenu(p: Layer) {
+    val tile = state.tiles.find { it.id == p.key }
+    val key = p.extra.ifBlank { tile?.apps?.singleOrNull().orEmpty() }
+    val app = entries[key]
+    val inFolder = tile?.folder != null && p.extra.isNotEmpty()
+    val fromGrid = p.at != Offset.Zero
+    val display = LocalDisplay.current
+    val above = p.at.y > display.height * .5f
+    val title =
+        if (!inFolder && tile?.folder != null) tile.folder
+        else app?.name ?: tile?.card?.title ?: "Niedostępna"
+    val canAdd = tile == null && state.tiles.none { key in it.apps }
+    val dim = LocalDim.current
+    val density = LocalDensity.current
+    BoxWithConstraints(
+        Modifier.fillMaxSize()
+            .background(Color.Black.copy(.24f))
+            .clickable(interactionSource = null, indication = null, onClick = ::back)
+            .safeDrawingPadding()
+            .padding(12.dp)
+    ) {
+        val width = minOf(maxWidth, 322.dp)
+        val center = with(density) { p.at.x.toDp() }
+        val margin = with(density) { (if (above) display.height - p.at.y else p.at.y).toDp() }
+        val space = if (fromGrid) margin.coerceIn(0.dp, maxHeight * .47f) else 0.dp
+        Column(
+            Modifier.align(
+                    if (!fromGrid) Alignment.Center
+                    else if (above) Alignment.BottomStart else Alignment.TopStart
+                )
+                .offset(
+                    x =
+                        if (fromGrid) (center - width / 2).coerceIn(0.dp, maxWidth - width)
+                        else 0.dp,
+                    y = if (above) -space else space,
+                )
+                .width(width)
+                .heightIn(max = maxHeight - space)
+                .glass(strength = .76f, dark = dim, depth = 12.dp)
+                .verticalScroll(rememberScrollState())
+                .clickable(interactionSource = null, indication = null) {}
+                .padding(13.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp),
+        ) {
+            CompositionLocalProvider(LocalContentColor provides if (dim) White else Ink) {
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(12.dp),
+                ) {
+                    if (app != null && (tile?.folder == null || inFolder)) AppArt(app, 52.dp)
+                    Text(
+                        title,
+                        Modifier.weight(1f),
+                        fontSize = 18.sp,
+                        fontWeight = FontWeight.Bold,
+                        maxLines = 2,
+                    )
+                    Round(Icons.Rounded.Close, "Zamknij", ::back)
+                }
+                if (inFolder) {
+                    Option("Wyjmij na pulpit") {
+                        save(state.extract(tile, key))
+                        desktop()
+                    }
+                } else if (tile != null) {
+                    if (tile.card != null) {
+                        if (tile.host) Option("Wybierz ponownie") { open(Screen.Gallery, tile.id) }
+                        if (tile.cards.size == 1)
+                            Option("Zmień rozmiar") {
+                                open(Screen.WidgetSize, tile.id, tile.provider ?: tile.card!!.name)
+                            }
+                        if (tile.card == Card.Photo)
+                            Option("Wybierz zdjęcie") {
+                                pick(tile.id)
+                                back()
+                            }
+                        if (tile.cards.size > 1) {
+                            Option("Następny widżet") {
+                                save(
+                                    state.replace(
+                                        tile.copy(index = (tile.index + 1) % tile.cards.size)
+                                    )
+                                )
+                                back()
+                            }
+                            Option("Odwróć kolejność") {
+                                save(
+                                    state.replace(
+                                        tile.copy(
+                                            cards = tile.cards.reversed(),
+                                            index = tile.cards.lastIndex - tile.index,
+                                        )
+                                    )
+                                )
+                            }
+                            Option("Wyjmij ze stosu") {
+                                val list = tile.cards.filterIndexed { i, _ -> i != tile.index }
+                                val next =
+                                    state
+                                        .replace(tile.copy(cards = list, index = 0))
+                                        .insert(Tile.card(tile.card!!, tile.w, tile.h), tile.page)
+                                save(next)
+                                back()
+                            }
+                        }
+                    } else if (
+                        tile.isApp &&
+                            tile.page != DOCK &&
+                            app?.personal == true &&
+                            widgets.installedProviders.any { it.provider.packageName == app.pkg }
+                    ) {
+                        Option("Zamień na widżet") { open(Screen.Gallery, tile.id) }
+                    }
+                    if (tile.folder != null)
+                        Option("Otwórz folder") {
+                            back()
+                            open(Screen.Folder, tile.id)
+                        }
+                    if (tile.page == TODAY) {
+                        Option("Przenieś na początek") {
+                            val others =
+                                state.tiles
+                                    .filter { it.page == TODAY && it.id != tile.id }
+                                    .sortedBy { it.slot }
+                            val base =
+                                state.copy(tiles = state.tiles.filterNot { it.page == TODAY })
+                            val next =
+                                (listOf(tile) + others).fold(base) { result, item ->
+                                    result.insert(item, TODAY)
+                                }
+                            if (next.tiles.size == state.tiles.size) save(next)
+                            back()
+                        }
+                    } else {
+                        Option("Edytuj ekran główny", icon = Icons.Rounded.Edit) {
+                            back()
+                            editing = true
+                        }
+                        if (tile.isApp && tile.page != DOCK)
+                            Option("Przenieś do docka") {
+                                val next = state.insert(tile, DOCK)
+                                if (next == state) message("Dock jest pełny")
+                                else {
+                                    save(next)
+                                    back()
+                                }
+                            }
+                        if (tile.page == DOCK)
+                            Option("Przenieś na pulpit") {
+                                save(state.insert(tile))
+                                back()
+                            }
+                        if (tile.page != DOCK)
+                            Option("Przenieś na nową stronę") {
+                                val next = state.addPage()
+                                save(next.insert(tile))
+                                desktop()
+                            }
+                    }
+                    Option("Usuń z widoku", danger = true, icon = Icons.Rounded.Delete) {
+                        open(Screen.Remove, tile.id)
+                    }
+                } else if (canAdd && app != null)
+                    Option("Dodaj na pulpit", icon = Icons.Rounded.Add) {
+                        save(state.insert(Tile(apps = listOf(key))))
+                        desktop()
+                    }
+                if (app != null && (tile?.folder == null || inFolder)) {
+                    app.shortcuts.take(4).forEach { s ->
+                        Option(s.shortLabel.toString()) { launchApp(app.key, shortcut = s.id) }
+                    }
+                    Option("Informacje o aplikacji", icon = Icons.Rounded.Info) {
+                        runCatching {
+                                catalog.launcher.startAppDetailsActivity(
+                                    app.info.componentName,
+                                    app.info.user,
+                                    null,
+                                    null,
+                                )
+                            }
+                            .onFailure { message("Opcja niedostępna") }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun HomeActivity.RemoveTile(key: String) {
+    val t = state.tiles.find { it.id == key }
+    Sheet("Usunąć z widoku?") {
+        Note("Aplikacje pozostaną zainstalowane i dostępne w bibliotece.")
+        Option(
+            if (t?.folder != null) "Usuń folder i jego skróty" else "Usuń z widoku",
+            danger = true,
+        ) {
+            if (t != null) save(state.remove(t))
+            back()
+            if (layer?.screen == Screen.Menu) back()
+        }
+        Pill("Anuluj", Modifier.fillMaxWidth(), true, ::back)
+    }
+}

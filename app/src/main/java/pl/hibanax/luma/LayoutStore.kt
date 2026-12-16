@@ -1,5 +1,7 @@
 package pl.hibanax.luma
 
+import android.os.Handler
+import android.os.Looper
 import android.util.AtomicFile
 import java.io.File
 import java.util.concurrent.Executors
@@ -37,7 +39,7 @@ class LayoutStore(dir: File) {
                 for (f in listOf(current, previous)) {
                     if (!f.baseFile.exists() && !File(f.baseFile.path + ".bak").exists()) continue
                     runCatching {
-                        val data = f.readFully()
+                        val data = f.boundedRead()
                         val layout = decodeLayout(data)
                         lastGood = data
                         return@submit layout
@@ -48,6 +50,22 @@ class LayoutStore(dir: File) {
                 Layout()
             }
             .get()
+
+    private fun AtomicFile.boundedRead(): ByteArray =
+        openRead().use {
+            require(it.channel.size() in 1L..MAX_LAYOUT.toLong())
+            it.readBytes()
+        }
+
+    // Queue behind outstanding saves. Never fall back to an older timer, overwrite the
+    // writer's lastGood state or expose a partial file while previewing a restore.
+    fun snapshot(backup: Boolean, callback: (Layout?) -> Unit) {
+        val file = if (backup) previous else current
+        writer.execute {
+            val value = runCatching { decodeLayout(file.boundedRead()) }.getOrNull()
+            Handler(Looper.getMainLooper()).post { callback(value) }
+        }
+    }
 
     private fun persist(layout: Layout) {
         val bytes = json.encodeToString(layout.verified()).encodeToByteArray()

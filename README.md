@@ -1,6 +1,6 @@
 # Luma
 
-Polski ekran główny dla Androida 12 lub nowszego, opracowany według „Planu launchera iOS 27” v2 z 15 grudnia 2026 r. Wersja **0.4.0 (4)** jest kompilacją testową. Główny układ projektowano dla telefonu w pionie. [Raport testów i ograniczenia](qa/RAPORT.md) · [Stan 42 zadań](qa/STAN.txt)
+Polski ekran główny dla Androida 12 lub nowszego, opracowany według „Planu launchera iOS 27” v2 z 15 grudnia 2026 r. Wersja **0.4.1 (5)** jest kompilacją testową. Główny układ projektowano dla telefonu w pionie. [Raport testów i ograniczenia](qa/RAPORT.md) · [Stan 42 zadań](qa/STAN.txt)
 
 <p>
   <img src="qa/screens/home.png" width="238" alt="Pulpit z tapetą Perła i dopasowanymi podpisami">
@@ -9,6 +9,33 @@ Polski ekran główny dla Androida 12 lub nowszego, opracowany według „Planu 
 </p>
 
 Zrzuty pochodzą z testów interfejsu. Po instalacji zobaczysz własne aplikacje, powiadomienia i odtwarzacze.
+
+## Co zmieniło się w 0.4.1
+
+<p>
+  <img src="qa/screens/gestures.png" width="238" alt="Mapa ruchu z prawego rogu i minimalny margines 36 dp">
+  <img src="qa/screens/brightness-auto.png" width="238" alt="Automatyczna jasność telefonu">
+</p>
+
+### Strefy gestów
+
+Wybierz **Ustawienia Luma → Strefy gestów**. Przeciągnij palcem w dół od dzwonka, lupy albo zębatki. Przesuń w bok na siatce, aby sprawdzić gest zmiany strony. Ekran pokaże punkt początkowy i rozpoznany kierunek. W trakcie próby panele pozostaną zamknięte.
+
+**Auto** uwzględnia obszar zgłoszony przez Androida, w tym paski, wycięcie i krawędzie nawigacji. Jeśli przy powrocie gestem Wstecz przesuwasz też stronę, wypróbuj **24 dp** lub **36 dp**. Każda strona zachowuje co najmniej margines systemowy. Haczyk zapisuje wybór dla bieżącego profilu, a krzyżyk anuluje. Dotknięcie rogu nadal otwiera panel. Android może przejąć ruch, zanim dotyk trafi do Lumy. Mapa mierzy tylko przekazane zdarzenia. Wartości ze zrzutu pochodzą z symulacji.
+
+### Odzyskiwanie i dostęp
+
+W **Ustawienia Luma → Odzyskiwanie i dostęp** dotknij **Poprzedni zapis**, porównaj liczbę stron, widżetów i profili, a następnie wybierz **Przywróć układ** lub **Anuluj**. Luma przechowuje jedną poprzednią kopię lokalną. Każdy zapis może ją zastąpić, także po zmianie strony. Trwający minutnik i aktualna historia pozostają na miejscu. Widżet Androida zachowuje powiązanie tylko wtedy, gdy nadal ma ten sam identyfikator i dostawcę. Do przechowywania układu na dłużej użyj eksportu.
+
+- **Wczytaj z pliku** pozwala wrócić do wcześniejszego eksportu. Jeśli obie kopie lokalne są uszkodzone, w trybie bezpiecznym użyj **Wczytaj kopię**.
+- **Odłącz w Luma** po potwierdzeniu czyści wybór źródeł, wyłącza wyświetlanie treści i nakładkę. Powiadomienia zostają w telefonie. Aby cofnąć uprawnienie systemowe, dotknij jego nazwy i zmień je w Androidzie.
+- **Zmień ekran główny** otwiera wybór launchera w Androidzie. Z aktywnej wyspy można też otworzyć ustawienia Lumy przez menu czynności czytnika ekranu. Wyłączenie animacji w Androidzie jest uwzględniane po powrocie do aplikacji.
+
+### Wyspa, jasność i dźwięk
+
+- Przesuń pływającą kapsułę w bok, by schować ją do powrotu na pulpit, np. przy filmie w małym oknie. Długie przytrzymanie wyłącza nakładkę. Po ponownym uruchomieniu usługi może wrócić odliczanie z aktualnego zapisu. System decyduje, czy wyświetli okno. Luma rezygnuje z nakładki po zgłoszeniu ukrycia lub przy błędzie dodawania okna.
+- Nad aparatem i ustawieniami systemowymi otwieranymi z narzędzi Lumy nakładka ustępuje do powrotu. Podczas blokady Luma usuwa z pamięci dane alertów i sesji. Obsługa PIN-u i biometrii należy do Androida.
+- W rozwiniętym suwaku widać, kiedy jasnością zarządza telefon. Po ręcznej zmianie procent dotyczy tylko okna Lumy. **Jasność telefonu** przywraca tryb systemowy, także automatyczny. Przy zmianie urządzeń audio Luma ponownie sprawdza dostępny zakres głośności. Etykieta Bluetooth informuje o dostępności urządzenia.
 
 ## Szkło w wersji 0.4.0
 
@@ -116,6 +143,8 @@ Aplikacja nie deklaruje dostępu do internetu, szerokiego odczytu plików ani us
 - Latarka prosi o aparat przy użyciu. Jasność dotyczy tylko okna Luma. Ustawienia sieci, Bluetooth i wyciszenia otwiera Android.
 - Wybrane zdjęcia trafiają do prywatnego katalogu aplikacji. Kopia JSON zawiera nazwy pakietów, profile, foldery, układ i odniesienia do zdjęć. Chroń plik. Nie zawiera zdjęć, identyfikatorów powiązań widżetów, treści alertów ani historii wyszukiwania. Poprzedniej tapety systemowej Luma nie archiwizuje.
 
+[Pomiary na urządzeniu i ograniczenia danych ADB](qa/POMIARY.md)
+
 ## Budowanie
 
 Wymagane są JDK 21, Android SDK Platform 37.0 i Build Tools 36.0.0. Wskaż SDK przez `ANDROID_HOME` lub lokalny plik `local.properties`. Projekt zawiera Gradle Wrapper 9.3.1 z kontrolą SHA-256. Pierwsze uruchomienie pobiera zależności.
@@ -124,7 +153,7 @@ Wymagane są JDK 21, Android SDK Platform 37.0 i Build Tools 36.0.0. Wskaż SDK 
 ./gradlew clean assembleDebug testDebugUnitTest lintDebug
 ```
 
-Dodatkową próbę widżetów po zamknięciu procesu uruchomisz w Bash poleceniem `qa/widget-restart.sh`. Skrypt wykonuje dwa osobne przebiegi testów. Szczegóły znajdziesz w [raporcie](qa/RAPORT.md).
+Dodatkowe próby po zamknięciu procesu uruchomisz w Bash poleceniami `qa/widget-restart.sh` oraz `qa/timer-restart.sh`. Każdy skrypt sprawdza zapis w jednym procesie i odtworzenie w drugim. Szczegóły znajdziesz w [raporcie](qa/RAPORT.md).
 
 Na Windows użyj `gradlew.bat`. APK powstaje w `app/build/outputs/apk/debug/app-debug.apk`. Testy zapisują zrzuty w `app/build/screenshots`. W testach 26 wpisów symuluje dopasowane i nierozpoznane aplikacje. Testy używają też symulowanych profili, dostawców widżetów, alertów i odtwarzaczy. Grafiki testowe są oddzielone od 24 kolorowych ikon Luma dołączonych do APK. Test zapisuje też tabelę warstw ikon w `app/build/reports/ikony-testowe.tsv`.
 

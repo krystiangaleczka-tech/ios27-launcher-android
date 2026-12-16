@@ -119,7 +119,7 @@ fun Note(text: String, modifier: Modifier = Modifier) {
 fun Section(title: String) {
     Text(
         title,
-        Modifier.padding(start = 5.dp, top = 14.dp, bottom = 2.dp),
+        Modifier.semantics { heading() }.padding(start = 5.dp, top = 14.dp, bottom = 2.dp),
         fontSize = 19.sp,
         fontWeight = FontWeight.SemiBold,
         letterSpacing = (-.4).sp,
@@ -238,6 +238,7 @@ fun HomeActivity.Sheet(
         BoxWithConstraints(Modifier.widthIn(max = 580.dp).fillMaxWidth()) {
             Column(
                 Modifier.fillMaxWidth()
+                    .semantics { paneTitle = title }
                     .heightIn(max = maxHeight * max)
                     .glass(RoundedCornerShape(34.dp), .84f, dark = dim, depth = 12.dp)
                     .pointerInput(Unit) { detectTapGestures {} }
@@ -251,7 +252,7 @@ fun HomeActivity.Sheet(
                         Round(Icons.Rounded.Close, "Zamknij", close)
                         Text(
                             title,
-                            Modifier.weight(1f).padding(horizontal = 6.dp),
+                            Modifier.weight(1f).semantics { heading() }.padding(horizontal = 6.dp),
                             fontWeight = FontWeight.Bold,
                             fontSize = 20.sp,
                             letterSpacing = (-.4).sp,

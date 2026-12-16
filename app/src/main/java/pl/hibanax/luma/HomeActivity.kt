@@ -10,6 +10,7 @@ import android.content.pm.LauncherApps
 import android.content.pm.PackageManager
 import android.graphics.Rect
 import android.os.*
+import android.provider.MediaStore
 import android.provider.Settings
 import android.widget.Toast
 import androidx.activity.ComponentActivity
@@ -26,6 +27,9 @@ import kotlinx.coroutines.*
 
 enum class Screen {
     Settings,
+    Recovery,
+    GestureZones,
+    Disconnect,
     Editor,
     Pages,
     Look,
@@ -90,7 +94,7 @@ class HomeActivity : ComponentActivity() {
     }
     val widgets by lazy { AppWidgetManager.getInstance(this) }
     val device by lazy { Device(this) }
-    private val store by lazy { LayoutStore(filesDir) }
+    internal val store by lazy { LayoutStore(filesDir) }
     private val roles by lazy { getSystemService(RoleManager::class.java) }
     private var reload: Job? = null
     var state by mutableStateOf(Layout())
@@ -117,8 +121,12 @@ class HomeActivity : ComponentActivity() {
     val layer
         get() = stack.lastOrNull()
 
-    val look
-        get() = if (rescue) Look(still = true, solid = true) else appearance ?: state.profile.look
+    val look: Look
+        get() {
+            if (rescue) return Look(still = true, solid = true)
+            val chosen = appearance ?: state.profile.look
+            return if (device.reducedMotion && !chosen.still) chosen.copy(still = true) else chosen
+        }
 
     fun open(screen: Screen, key: String = "", extra: String = "", at: Offset = Offset.Zero) {
         if (screen == Screen.Look || screen == Screen.Glass) appearance = state.profile.look
@@ -157,6 +165,11 @@ class HomeActivity : ComponentActivity() {
 
     fun save(next: Layout, fromBackup: Boolean = false) {
         if (importing || next == state && !fromBackup) return
+        if (store.unreadable && !fromBackup) {
+            // The preview may still use the catalog, but must never clobber damaged files.
+            if (!state.initialized && next.initialized) state = next
+            return
+        }
         if (runCatching { next.verified() }.isFailure) {
             message("Nie można zastosować tego układu")
             return
@@ -207,8 +220,10 @@ class HomeActivity : ComponentActivity() {
         enableEdgeToEdge(androidx.activity.SystemBarStyle.dark(android.graphics.Color.TRANSPARENT))
         rescue = savedInstanceState == null && prefs.getBoolean("starting", false)
         prefs.edit { putBoolean("starting", true) }
-        state = store.load()
+        val loaded = store.load()
+        state = if (store.recovered) loaded.stopTimer() else loaded
         rescue = rescue || store.recovered
+        if (rescue) prefs.edit { putBoolean("overlay", false) }
         isHome = roles.isRoleHeld(RoleManager.ROLE_HOME)
         welcome = !isHome && !prefs.getBoolean("seen", false)
         pendingWidget =
@@ -277,13 +292,13 @@ class HomeActivity : ComponentActivity() {
         refresh()
         tick()
         device.refresh()
-        Live.refresh(this)
+        Live.foreground(this, true)
     }
 
     override fun onStop() {
         if (!rescue) runCatching { host.stopListening() }
         device.stop()
-        Live.foreground(this, false)
+        Live.foreground(this, isChangingConfigurations)
         super.onStop()
     }
 
@@ -392,6 +407,20 @@ class HomeActivity : ComponentActivity() {
 
     fun launch(intent: Intent, fallback: String? = null) {
         runCatching { startActivity(intent) }
+            .onSuccess {
+                // Yield the overlay to the camera and system settings we just opened.
+                // This does not inspect what other applications or windows are running.
+                val action = intent.action
+                if (
+                    prefs.getBoolean("overlay", false) &&
+                        (action == MediaStore.INTENT_ACTION_STILL_IMAGE_CAMERA ||
+                            action == MediaStore.INTENT_ACTION_VIDEO_CAMERA ||
+                            action?.startsWith("android.settings.") == true)
+                ) {
+                    prefs.edit { putBoolean("overlayPaused", true) }
+                    Live.service?.hideOverlay()
+                }
+            }
             .onFailure {
                 if (fallback != null) launch(Intent(fallback))
                 else message("Funkcja niedostępna na tym urządzeniu")
@@ -438,7 +467,8 @@ class HomeActivity : ComponentActivity() {
 
     val askCamera =
         registerForActivityResult(RequestPermission()) {
-            if (it) device.toggleTorch()
+            device.refresh()
+            if (it && device.cameraAllowed) device.toggleTorch()
             else if (layer?.screen != Screen.ToolDetails || layer?.key != Tool.Flash.name)
                 open(Screen.ToolDetails, Tool.Flash.name)
         }
@@ -531,7 +561,12 @@ class HomeActivity : ComponentActivity() {
                 }
             }
         }
-    val importLayout =
+
+    fun chooseBackup() {
+        importLayout.launch(arrayOf("application/json", "text/plain", "application/octet-stream"))
+    }
+
+    private val importLayout =
         registerForActivityResult(OpenDocument()) { uri ->
             if (uri != null)
                 lifecycleScope.launch {

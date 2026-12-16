@@ -4,20 +4,15 @@ import android.app.*
 import android.app.role.RoleManager
 import android.content.*
 import android.content.res.Configuration
-import android.graphics.PixelFormat
-import android.graphics.drawable.GradientDrawable
 import android.media.MediaMetadata
 import android.media.session.*
 import android.os.*
 import android.provider.Settings
 import android.service.notification.*
-import android.view.*
-import android.widget.TextView
 import androidx.compose.runtime.*
 import androidx.core.content.ContextCompat
 import androidx.core.content.edit
 import java.lang.ref.WeakReference
-import kotlin.math.roundToInt
 
 object Live {
     var alerts by mutableStateOf<List<Alert>>(emptyList())
@@ -66,7 +61,8 @@ object Live {
         }
 
     var onTop = false
-    var end = 0L
+    // null means no component in this process has read the saved timer yet.
+    internal var deadline: Long? = null
 
     fun granted(c: Context) = runCatching {
         c.getSystemService(NotificationManager::class.java)
@@ -81,12 +77,16 @@ object Live {
 
     fun timer(until: Long, paused: Boolean = false) {
         if (until == 0L && !paused && pinned == ActivityKey.Timer) pinned = null
-        end = until
+        deadline = until
         service?.renderOverlay()
     }
 
     fun foreground(c: Context, visible: Boolean) {
         onTop = visible
+        if (visible) {
+            val prefs = c.getSharedPreferences("private", Context.MODE_PRIVATE)
+            if (prefs.getBoolean("overlayPaused", false)) prefs.edit { remove("overlayPaused") }
+        }
         refresh(c)
     }
 
@@ -100,14 +100,14 @@ object Live {
 // Do not retain StatusBarNotification, extras, action histories or session art on disk.
 class AlertService : NotificationListenerService() {
     private val manager by lazy { getSystemService(MediaSessionManager::class.java) }
-    private val windows by lazy { getSystemService(WindowManager::class.java) }
     private val prefs by lazy { getSharedPreferences("private", MODE_PRIVATE) }
     private val handler = Handler(Looper.getMainLooper())
     private val observed =
         mutableMapOf<MediaSession.Token, Pair<MediaController, MediaController.Callback>>()
     private val ended = mutableSetOf<MediaSession.Token>()
     private var screenOff = false
-    private var floating: TextView? = null
+    private var floating: CapsuleWindow? = null
+    private var checkingTimer = false
     private val hidden = mutableSetOf<String>()
 
     private fun callback(token: MediaSession.Token) =
@@ -239,14 +239,18 @@ class AlertService : NotificationListenerService() {
         }
     }
 
+    private fun locked(): Boolean {
+        val keyguard = getSystemService(KeyguardManager::class.java)
+        return screenOff ||
+            keyguard.isKeyguardLocked ||
+            keyguard.isDeviceLocked ||
+            !getSystemService(PowerManager::class.java).isInteractive
+    }
+
     fun read() {
         if (Live.service !== this) return
         if (!Live.granted(this)) return disconnect()
-        if (
-            screenOff ||
-                getSystemService(KeyguardManager::class.java).isKeyguardLocked ||
-                !getSystemService(PowerManager::class.java).isInteractive
-        ) {
+        if (locked()) {
             watch(emptyList())
             Live.publish(emptyList(), emptyList())
             return hideOverlay()
@@ -271,24 +275,62 @@ class AlertService : NotificationListenerService() {
         renderOverlay()
     }
 
-    private val pulse =
-        object : Runnable {
-            override fun run() {
-                renderOverlay()
-            }
-        }
+    private val pulse = Runnable {
+        if (locked() || !Live.granted(this)) read() else renderOverlay()
+    }
 
     fun hideOverlay() {
         handler.removeCallbacks(pulse)
-        floating?.let { runCatching { windows.removeViewImmediate(it) } }
+        val window = floating
         floating = null
+        window?.close()
+    }
+
+    private fun suspendOverlay() {
+        prefs.edit { putBoolean("overlayPaused", true) }
+        hideOverlay()
+    }
+
+    private fun disableOverlay() {
+        prefs.edit { putBoolean("overlay", false) }
+        hideOverlay()
+    }
+
+    // The listener can be the first Android component recreated after process death.
+    // Do not let an older async read override a pause, Home launch or a newly started timer.
+    private fun restoreTimer() {
+        if (Live.deadline != null || checkingTimer) return
+        checkingTimer = true
+        LayoutStore(filesDir).snapshot(backup = false) { layout ->
+            checkingTimer = false
+            if (Live.service === this && Live.deadline == null) {
+                val now = System.currentTimeMillis()
+                Live.timer(layout?.timer?.takeIf { it > now && it - now <= MAX_TIMER } ?: 0L)
+            }
+        }
+    }
+
+    private fun openFromOverlay(item: OverlayItem) {
+        val window = floating ?: return
+        // Refresh both permissions and sessions at the time of the user action.
+        read()
+        if (floating !== window || item != overlayItem(System.currentTimeMillis())) return
+        runCatching {
+            when (item) {
+                is OverlayItem.Countdown ->
+                    startActivity(
+                        Intent(this, HomeActivity::class.java)
+                            .setAction(HomeActivity.ACTION_TIMER)
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    )
+                is OverlayItem.Player -> item.action.send()
+            }
+        }
+            .onFailure { suspendOverlay() }
     }
 
     fun renderOverlay() {
         handler.removeCallbacks(pulse)
-        val now = System.currentTimeMillis()
-        val playing = Live.music?.takeIf { it.playing && it.open != null }
-        val timer = Live.end > now && (playing == null || Live.pinned !is ActivityKey.Media)
         if (Live.service !== this || !Live.connected || !prefs.getBoolean("overlay", false))
             return hideOverlay()
         val allowed = runCatching {
@@ -297,78 +339,34 @@ class AlertService : NotificationListenerService() {
                 getSystemService(RoleManager::class.java).isRoleHeld(RoleManager.ROLE_HOME)
         }
             .getOrDefault(false)
-        if (!allowed) {
-            // A newly granted system permission must not silently opt back in.
-            prefs.edit { putBoolean("overlay", false) }
-            return hideOverlay()
-        }
+        if (!allowed) return disableOverlay()
         if (
-            screenOff ||
-                Live.onTop ||
-                (!timer && playing == null) ||
-                getSystemService(KeyguardManager::class.java).isKeyguardLocked ||
-                !getSystemService(PowerManager::class.java).isInteractive ||
+            Live.onTop ||
+                locked() ||
+                prefs.getBoolean("overlayPaused", false) ||
                 resources.configuration.orientation != Configuration.ORIENTATION_PORTRAIT
         )
             return hideOverlay()
-        val density = resources.displayMetrics.density
+
+        restoreTimer()
+        val now = System.currentTimeMillis()
+        val item = overlayItem(now) ?: return hideOverlay()
         runCatching {
-            val view =
+            val window =
                 floating
-                    ?: TextView(this)
-                        .apply {
-                            setTextColor(android.graphics.Color.WHITE)
-                            gravity = Gravity.CENTER
-                            textSize = 14f
-                            background =
-                                GradientDrawable().apply {
-                                    setColor(0xFA050507.toInt())
-                                    cornerRadius = 32 * density
-                                }
-                            setOnLongClickListener {
-                                prefs.edit { putBoolean("overlay", false) }
-                                hideOverlay()
-                                true
-                            }
-                        }
-                        .also {
-                            windows.addView(
-                                it,
-                                WindowManager.LayoutParams(
-                                        (146 * density).roundToInt(),
-                                        (48 * density).roundToInt(),
-                                        WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY,
-                                        WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
-                                            WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL,
-                                        PixelFormat.TRANSLUCENT,
-                                    )
-                                    .apply {
-                                        gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
-                                        y = (6 * density).roundToInt()
-                                    },
-                            )
-                            floating = it
-                        }
-            view.text = if (timer) "◷   " + countdown(Live.end, now) else "♫   Muzyka"
-            view.contentDescription = "${view.text}. Przytrzymaj, aby wyłączyć nakładkę"
-            view.setOnClickListener {
-                if (timer)
-                    runCatching {
-                        startActivity(
-                            Intent(this, HomeActivity::class.java)
-                                .setAction(HomeActivity.ACTION_TIMER)
-                                .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
+                    ?: CapsuleWindow(
+                            this,
+                            ::suspendOverlay,
+                            ::disableOverlay,
+                            ::openFromOverlay,
                         )
-                    }
-                else
-                    runCatching {
-                        if (Live.music?.token == playing?.token && Live.granted(this))
-                            playing?.open?.send()
-                    }
-                        .onFailure { resync() }
-            }
+                        .also {
+                            floating = it
+                            it.attach()
+                        }
+            window.update(item, now)
             handler.postDelayed(pulse, 1000)
         }
-            .onFailure { hideOverlay() }
+            .onFailure { suspendOverlay() }
     }
 }

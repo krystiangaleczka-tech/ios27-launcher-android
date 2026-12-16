@@ -103,7 +103,8 @@ fun HomeActivity.Launcher() {
                     // Full-screen panels have an opaque, prefiltered backdrop. Keep the pager
                     // mounted for Back but skip drawing and blurring the obscured desktop.
                     val panel =
-                        overlay == Screen.Alerts ||
+                        overlay == Screen.GestureZones ||
+                            overlay == Screen.Alerts ||
                             overlay == Screen.Tools ||
                             overlay == Screen.ToolDetails
                     Box(
@@ -200,6 +201,9 @@ private fun PanelBackdrop(image: Backdrop?, solid: Boolean) {
 private fun HomeActivity.Overlay(p: Layer) {
     when (p.screen) {
         Screen.Settings -> SettingsSheet()
+        Screen.Recovery -> Recovery()
+        Screen.GestureZones -> GestureZones()
+        Screen.Disconnect -> ConfirmDisconnect()
         Screen.Editor -> EditMenu()
         Screen.Pages -> Pages()
         Screen.Look,
@@ -307,12 +311,14 @@ private fun HomeActivity.DesktopPages(pages: List<String>) {
     val screen = LocalDisplay.current
     val density = LocalDensity.current
     val frameTop = WindowInsets.safeDrawing.getTop(density)
-    val frameLeft = WindowInsets.systemGestures.getLeft(density, LayoutDirection.Ltr)
-    val frameRight = WindowInsets.systemGestures.getRight(density, LayoutDirection.Ltr)
-    val edges =
-        GestureBounds(frameTop, frameLeft, frameRight, WindowInsets.safeDrawing.getBottom(density))
+    val edges = gestureInsets().withMargin(with(density) { look.edgeGuard.dp.roundToPx() })
     val surface =
-        Modifier.fillMaxSize().pointerInput(editing, pages, screen, edges) {
+        Modifier.fillMaxSize().respectSystemEdges(edges).pointerInput(
+            editing,
+            pages,
+            screen,
+            edges,
+        ) {
             if (editing) {
                 detectDragGestures(
                     onDragStart = { point ->
@@ -585,10 +591,12 @@ private fun HomeActivity.Header(modifier: Modifier, page: String?) {
             }
         } else {
             Pill("Tryb bezpieczny") { open(Screen.Settings) }
-            Pill("Wznów") {
-                rescue = false
-                runCatching { host.startListening() }
-            }
+            if (store.unreadable) Pill("Wczytaj kopię") { chooseBackup() }
+            else
+                Pill("Wznów") {
+                    rescue = false
+                    runCatching { host.startListening() }
+                }
         }
     }
 }

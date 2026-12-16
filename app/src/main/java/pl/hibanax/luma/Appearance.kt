@@ -1,7 +1,5 @@
 package pl.hibanax.luma
 
-import android.content.Intent
-import android.provider.Settings
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.*
 import androidx.compose.foundation.layout.*
@@ -22,7 +20,6 @@ import androidx.compose.ui.layout.*
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.*
 import androidx.compose.ui.unit.*
-import androidx.core.net.toUri
 import kotlin.math.*
 import kotlinx.coroutines.launch
 
@@ -41,6 +38,13 @@ fun HomeActivity.SettingsSheet() {
             onClick = ::requestHome,
         )
         Option(
+            "Odzyskiwanie i dostęp",
+            "Poprzedni zapis, uprawnienia i dostępność",
+            Icons.Rounded.Refresh,
+        ) {
+            open(Screen.Recovery)
+        }
+        Option(
             "Nowe aplikacje na pulpicie",
             "Wyłącz, aby dodawać je tylko do biblioteki",
             checked = state.autoAdd,
@@ -58,6 +62,9 @@ fun HomeActivity.SettingsSheet() {
             editing = true
             open(Screen.Editor, state.current)
         }
+        Option("Strefy gestów", "Sprawdź rogi i margines gestu Wstecz", Icons.Rounded.MoreVert) {
+            open(Screen.GestureZones)
+        }
         Option("Profile", state.profile.name, Icons.Rounded.Person) { open(Screen.Profiles) }
         Section("Prywatność i dostęp")
         Option(
@@ -68,41 +75,24 @@ fun HomeActivity.SettingsSheet() {
         }
         Option(
             "Kapsuła nad aplikacjami",
-            "Opcjonalna. Wymaga roli ekranu głównego i dostępu do alertów. Dłuższy dotyk wyłącza nakładkę.",
+            "Przesuń w bok, by ukryć do powrotu na pulpit. Przytrzymaj, by wyłączyć. Wymaga roli ekranu głównego i dostępu do alertów.",
             checked = device.overlayOn,
         ) {
             when {
                 device.overlayOn -> device.setOverlay(false)
                 !isHome -> message("Najpierw wybierz Luma jako ekran główny")
                 !device.listener -> open(Screen.Sources)
-                !device.overlayAllowed ->
-                    launch(
-                        Intent(
-                            Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                            "package:$packageName".toUri(),
-                        )
-                    )
+                !device.overlayAllowed -> overlayPermission()
                 else -> device.setOverlay(true)
             }
         }
-        Option("Uprawnienia Luma", icon = Icons.Rounded.Info) {
-            launch(
-                Intent(
-                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                    "package:$packageName".toUri(),
-                )
-            )
-        }
+        Option("Uprawnienia Luma", icon = Icons.Rounded.Info) { appPermissions() }
         Section("Układ")
         Note(
             "Kopia JSON zawiera nazwy pakietów, foldery i profile. Zdjęcia zostają na telefonie. Widżety Androida po imporcie wymagają ponownego połączenia."
         )
         Option("Eksportuj układ") { exportLayout.launch("Luma-uklad.json") }
-        Option("Importuj układ") {
-            importLayout.launch(
-                arrayOf("application/json", "text/plain", "application/octet-stream")
-            )
-        }
+        Option("Importuj układ") { chooseBackup() }
         Option("Raport ikon", "Warstwy monochromatyczne i zamienniki") { open(Screen.Icons) }
         Note("Luma ${BuildConfig.VERSION_NAME}  •  kompilacja ${BuildConfig.VERSION_CODE}")
     }
@@ -111,6 +101,7 @@ fun HomeActivity.SettingsSheet() {
 @Composable
 fun HomeActivity.ConfirmImport() {
     val imported = pendingImport ?: return
+    if (layer?.key == "local") return RestorePrevious(imported)
     Sheet("Zastąpić układ?") {
         Note(
             "Strony: ${imported.pages.size}   •   Profile: ${imported.profiles.size}\nPonowne powiązanie: ${imported.tiles.count { it.host }} widżetów."
@@ -242,6 +233,8 @@ fun HomeActivity.Appearance(icons: Boolean) {
             Option("Ogranicz ruch", checked = draft.still) {
                 apply(draft.copy(still = !draft.still))
             }
+            if (device.reducedMotion)
+                Note("Android wyłączył animacje. Luma zachowa Twój wybór na później.")
         }
     }
 }

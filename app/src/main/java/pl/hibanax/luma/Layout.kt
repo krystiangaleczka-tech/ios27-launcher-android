@@ -52,6 +52,7 @@ data class Look(
     val diffusion: Float = .64f,
     val dispersion: Float = .57f,
     val simpleGlass: Boolean = false,
+    val edgeGuard: Int = 0,
 )
 
 @Serializable
@@ -447,6 +448,7 @@ data class Layout(
                 controls.all { it.span in 1..2 && it.group in 0..3 }
         )
         for (p in profiles) {
+            require(p.look.edgeGuard in edgeOptions)
             require(p.id.isNotBlank() && p.id.length <= 96)
             require(p.name.isNotBlank() && p.name.length <= 60 && p.tint in 0..4)
             require(pages.any { it !in p.hidden } && pages.containsAll(p.hidden))
@@ -493,5 +495,6 @@ data class Layout(
     }
 }
 
+val edgeOptions = listOf(0, 24, 36)
 val papers = listOf("pearl", "dusk", "tide", "sand")
 val hashPattern = Regex("[a-f0-9]{64}")

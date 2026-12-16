@@ -1,3 +1,11 @@
+# Luma 0.4.1 (5) • wersja testowa
+
+Wersja 0.4.1 wprowadza mapę stref gestów, przywracanie poprzedniego zapisu, skróty do uprawnień, zmiany kapsuły i obsługę automatycznej jasności. [Stan zadań](STAN.txt) · [Pomiary na telefonie](POMIARY.md)
+
+W lokalnych próbach przeszły odtworzenie minutnika i widżetów w nowych procesach, obsługa jasności, zmiany USB i Bluetooth, odzyskanie układu i blokada ekranu. Weryfikacja całego zestawu jest w toku. W pierwszym przebiegu Robolectric na API 31 nie nadał wewnętrznego uprawnienia odbiornika AndroidX. Test uwzględnia teraz jego deklarację w manifeście. Próby na fizycznym Galaxy i odsłuch w TalkBack pozostają otwarte.
+
+Poniższy raport dokumentuje wydanie 0.4.0.
+
 # Raport prób Luma 0.4.0 (4)
 
 Kompilacja testowa na Androida 12 lub nowszego, docelowy Android 17. Ocena dotyczy 49-stronicowego planu v2 oraz prób lokalnych. Odbiór na Galaxy S26 Ultra, porównanie obrazu i ruchu z iPhone’em oraz pomiary wydajności nadal wymagają sprzętu.

@@ -75,6 +75,7 @@ internal fun HomeActivity.musicAction(m: Playing, action: (Playing) -> Unit) {
         device.listener = false
         return
     }
+    Live.service?.read()
     val current = Live.music?.takeIf { it.token == m.token } ?: return
     runCatching { action(current) }
         .onFailure {

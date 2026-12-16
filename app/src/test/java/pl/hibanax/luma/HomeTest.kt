@@ -16,15 +16,12 @@ import org.robolectric.Shadows.shadowOf
 import org.robolectric.annotation.Config
 import org.robolectric.annotation.GraphicsMode
 
-@RunWith(RobolectricTestRunner::class)
-@Config(sdk = [37], qualifiers = "pl-rPL-w412dp-h915dp-xhdpi")
-@GraphicsMode(GraphicsMode.Mode.NATIVE)
-class HomeTest {
+abstract class HomeFixture {
     @get:Rule val ui = createAndroidComposeRule<HomeActivity>()
-    private val home
+    protected val home
         get() = ui.activity
 
-    private fun capture(name: String) {
+    protected fun capture(name: String) {
         ui.waitForIdle()
         ui.mainClock.advanceTimeBy(300)
         val output = File("build/screenshots/$name.png")
@@ -40,7 +37,7 @@ class HomeTest {
         }
     }
 
-    private fun seed() {
+    protected fun seed() {
         val user = Process.myUserHandle()
         val system = shadowOf(home.catalog.launcher)
         val icons =
@@ -88,7 +85,7 @@ class HomeTest {
         home.refresh(true)
     }
 
-    private fun preview() {
+    protected fun preview() {
         ui.runOnIdle { seed() }
         ui.waitUntil(10000) { !home.loading }
         ui.onNodeWithText("Otwórz podgląd").performClick()
@@ -96,6 +93,16 @@ class HomeTest {
         assertTrue("Katalog z danymi testowymi: ${home.entries.size}", home.entries.size >= 20)
     }
 
+    @org.junit.After
+    fun clearLiveData() {
+        Live.clear()
+    }
+}
+
+@RunWith(RobolectricTestRunner::class)
+@Config(sdk = [37], qualifiers = "pl-rPL-w412dp-h915dp-xhdpi")
+@GraphicsMode(GraphicsMode.Mode.NATIVE)
+class HomeTest : HomeFixture() {
     @Test
     fun previewSearchAndAlerts() {
         ui.waitUntil(7500) {
@@ -192,11 +199,6 @@ class HomeTest {
         ui.onNodeWithContentDescription("Gotowe").performClick()
         ui.onRoot().performTouchInput { click(to) }
         ui.onNodeWithText("Folder").assertIsDisplayed()
-    }
-
-    @org.junit.After
-    fun clearLiveData() {
-        Live.clear()
     }
 
     @Test

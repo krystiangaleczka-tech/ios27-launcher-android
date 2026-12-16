@@ -11,6 +11,7 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.*
+import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.input.pointer.*
 import androidx.compose.ui.platform.*
@@ -18,7 +19,72 @@ import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.*
 import kotlin.math.*
 
-internal data class GestureBounds(val top: Int, val left: Int, val right: Int, val bottom: Int)
+internal data class GestureBounds(val top: Int, val left: Int, val right: Int, val bottom: Int) {
+    fun withMargin(px: Int) = copy(left = max(left, px), right = max(right, px))
+
+    fun accepts(p: Offset, size: IntSize) =
+        p.x >= left && p.x < size.width - right && p.y >= top && p.y < size.height - bottom
+
+    fun zone(p: Offset, size: IntSize, band: Float): Screen? {
+        if (!accepts(p, size)) return null
+        return when {
+            p.y < top + band && p.x < size.width * LEFT_END -> Screen.Alerts
+            p.y < top + band && p.x > size.width * RIGHT_START -> Screen.Tools
+            else -> Screen.Search
+        }
+    }
+}
+
+internal const val LEFT_END = .38f
+internal const val RIGHT_START = .62f
+internal val cornerBand = 72.dp
+
+@Composable
+internal fun gestureInsets(): GestureBounds {
+    val safe = WindowInsets.safeContent
+    val density = LocalDensity.current
+    return GestureBounds(
+        safe.getTop(density),
+        safe.getLeft(density, LayoutDirection.Ltr),
+        safe.getRight(density, LayoutDirection.Ltr),
+        safe.getBottom(density),
+    )
+}
+
+// No system gesture exclusion rectangles. If Android also delivers an edge swipe
+// to this window, cancel only the in-app drag. Taps still reach corner buttons.
+internal fun Modifier.respectSystemEdges(edges: GestureBounds) =
+    pointerInput(edges) {
+        awaitEachGesture {
+            val down = awaitFirstDown(false, PointerEventPass.Initial)
+            if (edges.accepts(down.position, size)) return@awaitEachGesture
+            var dragging = false
+            do {
+                val event = awaitPointerEvent(PointerEventPass.Initial)
+                val point = event.changes.singleOrNull() ?: break
+                if (point.id != down.id) break
+                if ((point.position - down.position).getDistance() > viewConfiguration.touchSlop)
+                    dragging = true
+                if (dragging) point.consume()
+            } while (point.pressed)
+        }
+    }
+
+internal fun PointerInputScope.pullThreshold() =
+    maxOf(54.dp.toPx(), viewConfiguration.touchSlop * 2f)
+
+internal enum class SwipeAxis {
+    Down,
+    Up,
+    Horizontal,
+}
+
+internal fun Offset.swipeAxis() =
+    when {
+        y > abs(x) -> SwipeAxis.Down
+        -y > abs(x) -> SwipeAxis.Up
+        else -> SwipeAxis.Horizontal
+    }
 
 internal data class Pull(val screen: Screen, val amount: Float)
 
@@ -33,24 +99,10 @@ internal suspend fun PointerInputScope.pullPanels(
     awaitEachGesture {
         val start = awaitFirstDown(requireUnconsumed = false)
         val p = start.position
-        if (
-            p.y < edges.top ||
-                p.y >= size.height - edges.bottom ||
-                p.x < edges.left ||
-                p.x >= size.width - edges.right ||
-                busy()
-        )
-            return@awaitEachGesture
-        val top = p.y < edges.top + 72.dp.toPx()
-        val target =
-            when {
-                top && p.x < size.width * .38f -> Screen.Alerts
-                top && p.x > size.width * .62f -> Screen.Tools
-                canSearch() -> Screen.Search
-                else -> return@awaitEachGesture
-            }
+        val target = edges.zone(p, size, cornerBand.toPx()) ?: return@awaitEachGesture
+        if (busy() || (target == Screen.Search && !canSearch())) return@awaitEachGesture
         var claimed = false
-        val threshold = maxOf(54.dp.toPx(), viewConfiguration.touchSlop * 2f)
+        val threshold = pullThreshold()
         try {
             while (true) {
                 val event = awaitPointerEvent()
@@ -68,7 +120,7 @@ internal suspend fun PointerInputScope.pullPanels(
                 }
                 if (!claimed) {
                     if (distance.getDistance() <= viewConfiguration.touchSlop) continue
-                    if (distance.y <= abs(distance.x)) break
+                    if (distance.swipeAxis() != SwipeAxis.Down) break
                     claimed = true
                 }
                 change.consume()

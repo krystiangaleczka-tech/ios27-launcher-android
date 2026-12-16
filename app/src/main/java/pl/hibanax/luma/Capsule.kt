@@ -127,7 +127,17 @@ internal fun HomeActivity.Capsule(frame: IslandFrame, safeTop: Dp) {
                     onLongClickLabel = "Rozwiń aktywności",
                     onLongClick = ::expand,
                 )
-                .semantics { contentDescription = label },
+                .semantics {
+                    contentDescription = label
+                    if (main != null)
+                        customActions =
+                            listOf(
+                                CustomAccessibilityAction("Ustawienia Luma") {
+                                    open(Screen.Settings)
+                                    true
+                                }
+                            )
+                },
             contentAlignment = Alignment.TopCenter,
         ) {
             Row(

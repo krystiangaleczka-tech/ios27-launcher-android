@@ -1,14 +1,16 @@
-Luma 0.4.0 (4)   /   Stan 42 zadań z planu v2
+Luma 0.4.1 (5)   /   Stan 42 zadań z planu v2
 
-Wykonane w wersji testowej  31     W toku  4     Próby do rozpoczęcia  7
+Wykonane w wersji testowej  33     W toku  4     Próby do rozpoczęcia  5
 
 Ocena według opisów zadań ze stron 39–42 planu, kodu i testów lokalnych.
 „Wykonane w wersji testowej” oznacza, że rezultat można sprawdzić w aplikacji,
 kodzie lub plikach wydania. Próby integracji systemowych przeprowadzono w symulacji.
-Od wersji 0.3.0 doszły T08 i T20 w warunkach testowych. Odbiór na fizycznych
-urządzeniach i pomiary zgodności z iOS pozostają otwarte.
+Od wersji 0.4.0 doszły lokalne wyniki T24 i T27. Dla T32, T35 oraz T38 sprawdzono
+część scenariuszy. Odbiór na fizycznych urządzeniach i pomiary zgodności z iOS
+pozostają otwarte.
 
-WYKONANE W WERSJI TESTOWEJ (31)
+
+WYKONANE W WERSJI TESTOWEJ (33)
 
 T04   Powtarzalny pomiar
       Skrypt porównawczy z maską wykazał 0 różnic na 1 417 280 pikselach przy
@@ -109,6 +111,12 @@ T23   Profile i czas
       Profil zmienia strony, tapetę i paletę. Test objął wygaśnięcie profilu.
       Wyciszeniem zarządza Android.
 
+T24   Panel i nawigacja w symulacji
+      Sprawdzono dotyk i gesty, zmianę marginesów systemowych na pasek z przyciskami,
+      jasność automatyczną i powrót z ręcznego poziomu, zakresy głośności po zmianie
+      między USB i Bluetooth oraz odwołanie zgód. Wykorzystano symulowane dane
+      Androida. Rzeczywisty panel, przyciski i urządzenia audio One UI wymagają próby.
+
 T25   Dostęp do alertów
       Testy usługi oraz interfejsu objęły wybór źródeł, trzy widoki przy 0, 1 i 3
       wpisach, prywatność, grupy, aktualizacje, wpis stały, ukrycie lokalne,
@@ -120,6 +128,13 @@ T26   Sesje i priorytety
       zakończenie sesji i brakujące akcje przetestowano na Androidzie 17
       w Robolectric. Sprawdzono również brak okładki i pozycji, mały ekran,
       pauzę po odtworzeniu aktywności oraz zwijanie panelu gestem.
+
+T27   Wyspa poza pulpitem
+      Sprawdzono ukrycie przez system, blokadę, obrót, brak zgody, chwilowe schowanie
+      gestem, przytrzymanie i powrót. Usługa odtworzyła minutnik w drugim procesie,
+      przed uruchomieniem pulpitu. Nie wznowiła starego odliczania z uszkodzonego
+      pliku ani odtwarzania w tle. Działanie na rzeczywistym PiP i w zastrzeżonych
+      oknach One UI wymaga telefonu.
 
 T29   Pary i kadrowanie
       Dostępny jest podgląd pary teł, zapis kadru i komunikat o brakującym zdjęciu.
@@ -135,8 +150,8 @@ T31   Integracja systemowa
       media i alerty pozostają w gestii Androida. One UI wymaga osobnej próby.
 
 T36   Pakiet próbny
-      Podpisany testowy APK 0.4.0 (4), instrukcja powrotu, opis integracji i raport.
-      Certyfikat jest zgodny z wydaniami 0.1.0, 0.2.0 i 0.3.0. Odbiór pozostaje otwarty.
+      Podpisany testowy APK 0.4.1 (5), instrukcja powrotu, opis integracji i raport.
+      Certyfikat jest zgodny z wydaniami od 0.1.0 do 0.4.0. Odbiór pozostaje otwarty.
 
 T37   Font i nazewnictwo
       Projekt używa fontu Inter 4.1 z licencją OFL i własnego nazewnictwa. Inter ma
@@ -168,22 +183,27 @@ T01   Wersja, model i język
       Przyjęto wzorzec z planu. Brakuje danych o kompilacji i ustawieniach fizycznego
       iPhone’a.
 
-T27   Wyspa poza pulpitem
-      W symulacji dodatkowe okno znika po powrocie na pulpit, obrocie do poziomu,
-      blokadzie, cofnięciu zgody i długim dotknięciu. PiP, zastrzeżone okna,
-      utrata procesu oraz ograniczenia One UI i Androida 17 wymagają urządzenia.
+T32   Blokada i prywatność
+      W symulacji sprawdzono wygaszenie ekranu, wybudzenie za blokadą i powrót
+      po jej zwolnieniu. Usunięte alerty i wygasłe aktywności nie wróciły.
+      Sprawdzono przekazanie sterowania do aparatu i ustawień. PIN, biometrię,
+      uruchomienie aparatu z blokady oraz PiP musi obsłużyć prawdziwy telefon.
 
 T35   Dostępność i odzyskanie
-      Testy objęły powiększenie, akcje stron i stosów, ograniczenie ruchu, widoczne
-      skróty i odzyskanie pliku. Zostają TalkBack, cofnięcie uprawnień i powrót do
-      One UI na telefonie.
+      Dodano podgląd poprzedniej kopii, anulowanie, przywracanie po potwierdzeniu,
+      odłączenie źródeł i skróty do uprawnień. Testy objęły zmianę roli Home,
+      cofnięcie zgód, akcje dostępności interfejsu, tekst 150%, ruch systemowy,
+      uszkodzone pliki i zachowanie minutnika. Pozostaje odsłuch w TalkBack,
+      powiększenie obrazu i powrót do One UI na telefonie.
 
 T38   Strefy gestów One UI
-      Sprawdzono trzy strefy, ich przyciski i cofanie ruchu. Brakuje pomiarów
-      na krawędziach One UI.
+      Mapa stref pokazuje punkt startu i wynik ruchu. Sprawdzono 96 wariantów
+      geometrii oraz symulowane ruchy palca w testach Compose. Gest od brzegu
+      nie przesuwa pulpitu, rogi można dotknąć. Brakuje pomiarów przejęcia dotyku
+      przez One UI przy różnych ustawieniach czułości gestu Wstecz.
 
 
-PRÓBY DO ROZPOCZĘCIA (7)
+PRÓBY DO ROZPOCZĘCIA (5)
 
 T02   Uzupełnienie braków
       Brak uzupełniających nagrań referencyjnych z iPhone’a.
@@ -191,16 +211,9 @@ T02   Uzupełnienie braków
 T03   Ryzyka urządzenia
       Brak prób roli Home, wycięcia ekranu, profili i gestów na Galaxy S26 Ultra.
 
-T24   Zgodność z One UI
-      Brak serii prób zgodności panelu z One UI i nawigacją przyciskami.
-
 T28   Próby dostawców
       Brak prób z rzeczywistymi usługami muzycznymi, połączeniami, nawigacją i innymi
       źródłami zdarzeń.
-
-T32   Blokada i prywatność
-      Brak testów wybudzania, biometrii, PIN-u, aparatu, PiP i powrotu do aplikacji na
-      urządzeniu.
 
 T33   Porównanie obrazu i ruchu
       Testy sprawdzają geometrię R01 oraz położenie kafelków w R23 i suwaka w R26.

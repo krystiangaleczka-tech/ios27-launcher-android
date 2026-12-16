@@ -2,6 +2,7 @@ package pl.hibanax.luma
 
 import android.content.*
 import android.content.pm.PackageManager
+import android.database.ContentObserver
 import android.hardware.camera2.*
 import android.media.*
 import android.os.*
@@ -9,6 +10,12 @@ import android.provider.Settings
 import androidx.compose.runtime.*
 import androidx.core.content.edit
 import kotlin.math.roundToInt
+
+internal enum class BrightnessSource {
+    Window,
+    Adaptive,
+    System,
+}
 
 class Device(private val home: HomeActivity) {
     private val camera = home.getSystemService(CameraManager::class.java)
@@ -29,6 +36,11 @@ class Device(private val home: HomeActivity) {
                     .getOrNull()
                     ?.also { knownRear = it }
 
+    private val levelChanges =
+        object : ContentObserver(Handler(Looper.getMainLooper())) {
+            override fun onChange(selfChange: Boolean) = readBrightness()
+        }
+
     private val routeChanges =
         object : AudioDeviceCallback() {
             override fun onAudioDevicesAdded(addedDevices: Array<AudioDeviceInfo>) = readAudio(true)
@@ -44,6 +56,17 @@ class Device(private val home: HomeActivity) {
     var output by mutableStateOf("")
     var fixed by mutableStateOf(true)
     var brightness by mutableFloatStateOf(.5f)
+        private set
+
+    internal var brightnessSource by mutableStateOf(BrightnessSource.System)
+        private set
+
+    var reducedMotion by mutableStateOf(false)
+        private set
+
+    var cameraAllowed by mutableStateOf(false)
+        private set
+
     var listener by mutableStateOf(false)
     var overlayAllowed by mutableStateOf(false)
     var overlayOn by mutableStateOf(home.prefs.getBoolean("overlay", false))
@@ -74,6 +97,16 @@ class Device(private val home: HomeActivity) {
 
     fun start() {
         home.registerReceiver(power, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        listOf(Settings.System.SCREEN_BRIGHTNESS, Settings.System.SCREEN_BRIGHTNESS_MODE).forEach {
+            key ->
+            runCatching {
+                home.contentResolver.registerContentObserver(
+                    Settings.System.getUriFor(key),
+                    false,
+                    levelChanges,
+                )
+            }
+        }
         runCatching {
             audio.registerAudioDeviceCallback(routeChanges, Handler(Looper.getMainLooper()))
         }
@@ -83,24 +116,45 @@ class Device(private val home: HomeActivity) {
 
     fun stop() {
         home.unregisterReceiver(power)
+        runCatching { home.contentResolver.unregisterContentObserver(levelChanges) }
         runCatching { audio.unregisterAudioDeviceCallback(routeChanges) }
         if (flashSupported) runCatching { camera.unregisterTorchCallback(callback) }
     }
 
     fun refresh() {
+        reducedMotion = !android.animation.ValueAnimator.areAnimatorsEnabled()
+        cameraAllowed =
+            home.checkSelfPermission(android.Manifest.permission.CAMERA) ==
+                PackageManager.PERMISSION_GRANTED
         listener = Live.granted(home)
-        overlayAllowed = Settings.canDrawOverlays(home)
+        overlayAllowed = runCatching { Settings.canDrawOverlays(home) }.getOrDefault(false)
         overlayOn = home.prefs.getBoolean("overlay", false)
         if (overlayOn && (!overlayAllowed || !home.isHome || !listener)) setOverlay(false)
-        brightness =
-            home.window.attributes.screenBrightness.takeIf { it >= 0f }
-                ?: (Settings.System.getInt(
-                        home.contentResolver,
-                        Settings.System.SCREEN_BRIGHTNESS,
-                        128,
-                    ) / 255f)
-                    .coerceIn(.02f, 1f)
+        readBrightness()
         readAudio(true)
+    }
+
+    // The Settings value is a slider position, not a sensor reading. Adaptive brightness
+    // remains under Android control unless the user adjusts just this window.
+    private fun readBrightness() {
+        val local = home.window.attributes.screenBrightness
+        if (local >= 0f) {
+            brightnessSource = BrightnessSource.Window
+            brightness = local.coerceIn(0f, 1f)
+            return
+        }
+        fun setting(key: String) = runCatching {
+            Settings.System.getInt(home.contentResolver, key, -1)
+        }.getOrDefault(-1)
+        brightnessSource =
+            if (
+                setting(Settings.System.SCREEN_BRIGHTNESS_MODE) ==
+                    Settings.System.SCREEN_BRIGHTNESS_MODE_AUTOMATIC
+            )
+                BrightnessSource.Adaptive
+            else BrightnessSource.System
+        val configured = setting(Settings.System.SCREEN_BRIGHTNESS)
+        brightness = if (configured < 0) .5f else (configured / 255f).coerceIn(.02f, 1f)
     }
 
     fun setOverlay(on: Boolean) {
@@ -162,10 +216,11 @@ class Device(private val home: HomeActivity) {
     }
 
     fun light(value: Float) {
+        if (!value.isFinite()) return
         home.window.attributes =
             home.window.attributes.apply {
                 screenBrightness = if (value < 0f) -1f else value.coerceIn(.02f, 1f)
             }
-        if (value < 0f) refresh() else brightness = value.coerceIn(.02f, 1f)
+        readBrightness()
     }
 }

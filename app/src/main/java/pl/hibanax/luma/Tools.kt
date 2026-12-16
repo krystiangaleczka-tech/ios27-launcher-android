@@ -25,7 +25,6 @@ import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.*
 import androidx.compose.ui.text.style.*
 import androidx.compose.ui.unit.*
-import androidx.core.net.toUri
 import kotlin.math.*
 import kotlinx.coroutines.launch
 
@@ -420,6 +419,13 @@ private fun HomeActivity.Network() {
     }
 }
 
+private fun Device.lightStatus() =
+    when (brightnessSource) {
+        BrightnessSource.Adaptive -> "Jasność automatyczna"
+        BrightnessSource.System -> "Według telefonu"
+        BrightnessSource.Window -> null
+    }
+
 @Composable
 private fun HomeActivity.Level(tool: Tool, mark: Boolean = true) {
     val light = tool == Tool.Bright
@@ -452,6 +458,7 @@ private fun HomeActivity.Level(tool: Tool, mark: Boolean = true) {
                         .semantics {
                             contentDescription =
                                 if (light) "Poziom jasności" else "Poziom głośności"
+                            if (light) device.lightStatus()?.let { stateDescription = it }
                             setProgress {
                                 if (it.isFinite()) {
                                     adjust(it.coerceIn(0f, 1f))
@@ -499,21 +506,11 @@ private fun HomeActivity.Detail(tool: Tool) {
             }
             Tool.Music -> Player()
             Tool.Flash -> {
-                val granted =
-                    checkSelfPermission(android.Manifest.permission.CAMERA) ==
-                        android.content.pm.PackageManager.PERMISSION_GRANTED
                 when {
                     !device.flashSupported -> Note("Ten telefon nie ma latarki")
-                    !granted -> {
+                    !device.cameraAllowed -> {
                         Note("Aby używać latarki, zezwól aplikacji Luma na dostęp do aparatu.")
-                        Option("Uprawnienia aparatu") {
-                            launch(
-                                Intent(
-                                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                                    "package:$packageName".toUri(),
-                                )
-                            )
-                        }
+                        Option("Uprawnienia aparatu") { appPermissions() }
                     }
                     device.torch == null -> Note("Aparat zajęty lub brak lampy")
                     else -> Option(if (device.torch == true) "Wyłącz" else "Włącz") { flashlight() }
@@ -560,7 +557,8 @@ private fun HomeActivity.Expanded(tool: Tool) {
                 )
                 if (!fixed)
                     Text(
-                        "${(level * 100).roundToInt()}%",
+                        (if (light) device.lightStatus() else null)
+                            ?: "${(level * 100).roundToInt()}%",
                         style = figures.copy(letterSpacing = 0.sp),
                         fontWeight = FontWeight.SemiBold,
                         fontSize = 20.sp,

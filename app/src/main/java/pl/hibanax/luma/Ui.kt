@@ -2,6 +2,7 @@ package pl.hibanax.luma
 
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.*
+import androidx.compose.foundation.interaction.MutableInteractionSource
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.*
@@ -62,64 +63,6 @@ val captionStyle =
 val figures = TextStyle(fontFamily = sans, fontFeatureSettings = "tnum", letterSpacing = (-1).sp)
 
 @Composable fun Tone.dark() = this == Tone.Dark || (this == Tone.Auto && isSystemInDarkTheme())
-
-@Composable
-fun Modifier.glass(
-    shape: Shape = RoundedCornerShape(28.dp),
-    strength: Float = .4f,
-    sample: Boolean = true,
-    dark: Boolean = true,
-    depth: Dp = 0.dp,
-): Modifier {
-    val look = LocalLook.current
-    val blurred = LocalBackdrop.current?.frosted.takeIf { sample && !look.solid }
-    val screen = LocalDisplay.current
-    val base = if (dark) Color(0xff191928) else Color(0xfff7f8ff)
-    val opacity = if (look.solid) 1f else strength + (1f - strength) * look.opacity * .83f
-    val shine = if (look.solid) 0f else .175f
-    var top by remember { mutableStateOf(Offset.Zero) }
-    val material =
-        if (blurred == null) Modifier
-        else
-            Modifier.onGloballyPositioned {
-                    top = it.positionInRoot()
-                }
-                .drawBehind {
-                    val scale = 1.035f
-                    val w = blurred.width.toFloat() / screen.width
-                    val h = blurred.height.toFloat() / screen.height
-                    val l = (top.x * w).toInt().coerceIn(0, blurred.width - 1)
-                    val t = (top.y * h).toInt().coerceIn(0, blurred.height - 1)
-                    drawImage(
-                        blurred.asImageBitmap(),
-                        IntOffset(l, t),
-                        IntSize(
-                            (size.width * w / scale).toInt().coerceIn(1, blurred.width - l),
-                            (size.height * h / scale).toInt().coerceIn(1, blurred.height - t),
-                        ),
-                        dstSize = IntSize(size.width.toInt(), size.height.toInt()),
-                        alpha = .78f,
-                        filterQuality = FilterQuality.Low,
-                    )
-                }
-    return this.then(
-            if (depth > 0.dp && !look.solid) Modifier.shadow(depth, shape, clip = false)
-            else Modifier
-        )
-        .clip(shape)
-        .then(material)
-        .background(base.copy(alpha = opacity))
-        .background(
-            Brush.linearGradient(
-                listOf(White.copy(shine), White.copy(.01f), White.copy(shine * .35f))
-            )
-        )
-        .border(
-            .85.dp,
-            Brush.linearGradient(listOf(White.copy(.5f), White.copy(.05f), White.copy(.22f))),
-            shape,
-        )
-}
 
 @Composable
 fun Round(icon: ImageVector, name: String, onClick: () -> Unit) {
@@ -193,13 +136,17 @@ fun Option(
     onClick: () -> Unit,
 ) {
     val color = LocalContentColor.current
+    val source = remember { MutableInteractionSource() }
     Row(
         Modifier.fillMaxWidth()
             .clip(RoundedCornerShape(20.dp))
             .background(color.copy(.085f))
             .then(
                 if (checked == null) Modifier.clickable(role = Role.Button, onClick = onClick)
-                else Modifier.toggleable(checked, role = Role.Switch) { onClick() }
+                else
+                    Modifier.toggleable(checked, role = Role.Switch, interactionSource = source) {
+                        onClick()
+                    }
             )
             .heightIn(min = 56.dp)
             .padding(horizontal = 16.dp, vertical = 10.dp),
@@ -220,41 +167,8 @@ fun Option(
             if (detail != null)
                 Text(detail, color = color.copy(.7f), fontSize = 13.sp, lineHeight = 17.sp)
         }
-        if (checked != null) Switch(checked, null, modifier = Modifier.height(32.dp))
+        if (checked != null) GlassToggle(checked, source, onClick)
         else Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, null, tint = color.copy(.55f))
-    }
-}
-
-@Composable
-fun Choices(options: List<String>, index: Int, onChange: (Int) -> Unit) {
-    Row(
-        Modifier.fillMaxWidth()
-            .clip(RoundedCornerShape(26.dp))
-            .background(LocalContentColor.current.copy(.1f))
-            .padding(3.dp)
-    ) {
-        options.forEachIndexed { i, name ->
-            val selected = i == index
-            Box(
-                Modifier.weight(1f)
-                    .heightIn(min = 48.dp)
-                    .clip(RoundedCornerShape(23.dp))
-                    .background(if (selected) White else Color.Transparent)
-                    .clickable(role = Role.RadioButton) { onChange(i) }
-                    .semantics { this.selected = selected }
-                    .padding(3.dp),
-                contentAlignment = Alignment.Center,
-            ) {
-                Text(
-                    name,
-                    color = if (selected) Ink else LocalContentColor.current,
-                    fontSize = 14.sp,
-                    textAlign = TextAlign.Center,
-                    lineHeight = 16.sp,
-                    fontWeight = FontWeight.Medium,
-                )
-            }
-        }
     }
 }
 
@@ -270,8 +184,7 @@ fun Input(
     val color = LocalContentColor.current
     Row(
         Modifier.fillMaxWidth()
-            .clip(CircleShape)
-            .background(color.copy(.12f))
+            .glass(CircleShape, .56f, sample = false, dark = color == White, interactive = false)
             .heightIn(min = 54.dp)
             .clickable { focus.requestFocus() }
             .padding(start = 16.dp, end = 6.dp),

@@ -12,6 +12,8 @@ import java.security.MessageDigest
 import kotlin.math.*
 
 class Backdrop(val image: Bitmap, val frosted: Bitmap, val source: String) {
+    internal val samples by lazy { PaperSamples(image, frosted) }
+
     fun sample(x: Float, y: Float) =
         image[
             (image.width * x).toInt().coerceIn(0, image.width - 1),
@@ -91,16 +93,21 @@ object Pictures {
         val small = image.scale(max(1, w / 4), max(1, h / 4), true)
         val frosted = frost(small.scale(max(2, w / 9), max(2, h / 9), true))
         return Backdrop(
-            if (p.blur) frosted.scale(w, h, true) else image,
-            frosted,
-            p.source,
-        )
+                if (p.blur) frosted.scale(w, h, true) else image,
+                frosted,
+                p.source,
+            )
+            .also {
+                // render() runs off the UI thread. Prepare the shared software texture here
+                // on Android 12 instead of blocking the first touch on a surface.
+                if (android.os.Build.VERSION.SDK_INT < 33) it.samples
+            }
     }
 
     // Two separable box passes approximate a soft blur on a tiny copy of the wallpaper.
     // The rolling sum keeps cost linear even on a large display. No window capture or GPU
     // support is needed, and the result is shared by all surfaces until the wallpaper changes.
-    private fun frost(small: Bitmap): Bitmap {
+    internal fun frost(small: Bitmap): Bitmap {
         val w = small.width
         val h = small.height
         val pixels = IntArray(w * h)

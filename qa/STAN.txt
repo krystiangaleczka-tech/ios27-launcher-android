@@ -53,8 +53,10 @@ T12   Stabilność zmian
       sprawdził przerwany zapis i odzyskanie kopii.
 
 T13   Wspólna warstwa szkła
-      Wspólne szkło działa na docku, menu, panelach i przyciskach. Ma uproszczony
-      wariant. Efekt korzysta z próbki tapety.
+      Własne szkło na docku, w menu, panelach i kontrolkach. Ugięcie obrazu,
+      rozszczepienie barw, łączenie soczewek i reakcję na dotyk sprawdzono na
+      danych testowych. Android 12 ma ścieżkę programową. Dostępny jest też
+      uproszczony wygląd bez refrakcji. Pomiary na sprzęcie pozostają w T34.
 
 T14   Rozmiar i kolor ikon
       Dwa rozmiary, cztery style, suwaki, pipeta, nazwy w warstwie dostępności i tekst
@@ -64,7 +66,8 @@ T14   Rozmiar i kolor ikon
 T15   Regulator szkła
       Suwak zmieniał podgląd dla 0%, 50% i 100%. Anulowanie przywróciło poprzednią
       wartość. Po zapisie 72% odtworzenie ekranu i odczyt pliku zwróciły ten sam
-      wynik.
+      wynik. Osobne ustawienia załamania, rozmycia i rozszczepienia barw
+      przetrwały ponowne otwarcie. Podgląd ma linie i szachownicę.
 
 T16   Odbiór wizualny
       Lokalnie sprawdzono 32 kombinacje na danych testowych (4 tapety), po 20 ikon, dwa

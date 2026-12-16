@@ -1491,4 +1491,138 @@ class HomeTest {
         ui.onNodeWithText("Usuń z telefonu").assertDoesNotExist()
         ui.runOnIdle { assertEquals(listOf(replacement), Live.alerts) }
     }
+
+    @Test
+    fun opticsPreviewFollowsDragChangesIndependentlyAndSurvivesRestart() {
+        preview()
+        ui.onNodeWithContentDescription("Ustawienia Luma").performClick()
+        ui.onNodeWithText("Wygląd i szkło").performScrollTo().performClick()
+        val sample = ui.onNodeWithTag("glass-preview", true)
+        sample.assertIsDisplayed().assert(hasStateDescription("Tapeta z liniami"))
+        capture("glass")
+        sample.performTouchInput { click() }
+        sample.assert(hasStateDescription("Szachownica"))
+        fun level(label: String, n: Float) {
+            ui.onNodeWithContentDescription(label).performSemanticsAction(
+                androidx.compose.ui.semantics.SemanticsActions.SetProgress
+            ) {
+                it(n)
+            }
+        }
+        level("Krycie szkła", .12f)
+        level("Załamanie światła", .97f)
+        level("Rozmycie szkła", .13f)
+        level("Rozszczepienie barw", 1f)
+        sample.performTouchInput {
+            down(center)
+            moveBy(androidx.compose.ui.geometry.Offset(98f, 0f))
+            moveBy(androidx.compose.ui.geometry.Offset(61f, 0f))
+        }
+        capture("glass-grid")
+        sample.performTouchInput { up() }
+        ui.runOnIdle {
+            assertEquals(Look(), home.state.profile.look)
+            assertEquals(
+                Look(opacity = .12f, refraction = .97f, diffusion = .13f, dispersion = 1f),
+                home.look,
+            )
+        }
+        ui.onNodeWithContentDescription("Zapisz").performClick()
+        ui.activityRule.scenario.recreate()
+        ui.waitUntil(7500) { !home.loading }
+        ui.runOnIdle {
+            assertEquals(
+                Look(opacity = .12f, refraction = .97f, diffusion = .13f, dispersion = 1f),
+                home.look,
+            )
+        }
+    }
+
+    @Test
+    fun simpleGlassAndResetPreserveSettingsUntilSaved() {
+        preview()
+        val start =
+            Look(diffusion = .25f, refraction = .22f, dispersion = .88f, panelButtons = true)
+        ui.runOnIdle { home.save(home.state.update(home.state.profile.copy(look = start))) }
+        ui.onNodeWithContentDescription("Ustawienia Luma").performClick()
+        ui.onNodeWithText("Wygląd i szkło").performScrollTo().performClick()
+        ui.onNodeWithText("Przywróć ustawienia szkła").performScrollTo().performClick()
+        ui.runOnIdle { assertEquals(Look(panelButtons = true), home.look) }
+        ui.onNodeWithText("Proste szkło").performScrollTo().performClick()
+        ui.runOnIdle { assertTrue(home.look.simpleGlass) }
+        ui.onNodeWithContentDescription("Załamanie światła").assertDoesNotExist()
+        ui.onNodeWithTag("glass-preview", true).performScrollTo()
+        capture("glass-simple")
+        ui.onNodeWithContentDescription("Zamknij").performClick()
+        ui.runOnIdle { assertEquals(start, home.look) }
+    }
+
+    @Test
+    fun horizontalGlassControlsCanDragWithoutActivatingOtherSettings() {
+        preview()
+        ui.onNodeWithContentDescription("Ustawienia Luma").performClick()
+        ui.onNodeWithText("Wygląd i szkło").performScrollTo().performClick()
+        val tabs = ui.onAllNodesWithTag("glass-tabs", true)[0]
+        tabs.performTouchInput { swipeLeft() }
+        ui.runOnIdle { assertEquals(Tone.Light, home.look.theme) }
+        tabs.performTouchInput { swipeRight() }
+        ui.runOnIdle { assertEquals(Tone.Auto, home.look.theme) }
+        ui.onNodeWithContentDescription("Załamanie światła").performTouchInput {
+            swipe(center, center.copy(x = width * 1.25f), 250)
+        }
+        ui.runOnIdle { assertEquals(1f, home.look.refraction, .001f) }
+        val simple = ui.onNodeWithText("Proste szkło")
+        simple.performScrollTo()
+        ui.onAllNodesWithTag("glass-switch", true)[0].performTouchInput { swipeRight() }
+        ui.runOnIdle {
+            assertTrue(home.look.simpleGlass)
+            assertFalse(home.look.still)
+            assertFalse(home.look.solid)
+            assertEquals(Look(), home.state.profile.look)
+        }
+        ui.onNodeWithContentDescription("Zamknij").performClick()
+        ui.runOnIdle { assertEquals(Look(), home.look) }
+    }
+
+    @Test
+    fun lightFollowsTouchOnTheSearchPillAndCancellingLeavesNoClick() {
+        preview()
+        val handle = ui.onNodeWithTag("page-handle", true)
+        val before = home.state
+        val rect = handle.fetchSemanticsNode().boundsInRoot
+        fun sample(): List<Int> {
+            ui.waitForIdle()
+            ui.mainClock.advanceTimeBy(320)
+            return ui.runOnIdle {
+                val view = home.window.decorView
+                val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+                view.draw(android.graphics.Canvas(bitmap))
+                val row = IntArray(rect.width.toInt())
+                bitmap.getPixels(
+                    row,
+                    0,
+                    row.size,
+                    rect.left.toInt(),
+                    rect.center.y.toInt() - 14,
+                    row.size,
+                    1,
+                )
+                row.toList()
+            }
+        }
+        val resting = sample()
+        handle.performTouchInput { down(center.copy(x = width * .32f)) }
+        val left = sample()
+        handle.performTouchInput { moveBy(androidx.compose.ui.geometry.Offset(46f, 0f)) }
+        val right = sample()
+        handle.performTouchInput { cancel() }
+        val released = sample()
+        assertNotEquals(resting, left)
+        assertNotEquals(left, right)
+        assertEquals(resting, released)
+        ui.runOnIdle {
+            assertEquals(before, home.state)
+            assertNull(home.layer)
+        }
+    }
 }

@@ -464,6 +464,7 @@ private fun HomeActivity.DesktopPages(pages: List<String>) {
                     Modifier.offset(y = m.dockTop)
                         .width(w * .942f)
                         .height(m.dockHeight)
+                        .testTag("dock")
                         .alpha(fade)
                         .glass(RoundedCornerShape(39), strength = .1f, dark = false, depth = 6.dp)
                         .combinedClickable(

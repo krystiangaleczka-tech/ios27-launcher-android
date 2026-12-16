@@ -408,8 +408,7 @@ private fun HomeActivity.Network() {
                             .weight(1f)
                             .aspectRatio(1f)
                             .padding(4.dp)
-                            .clip(CircleShape)
-                            .background(White.copy(.15f))
+                            .glass(CircleShape, .17f, sample = false, dark = true)
                             .clickable { trigger(tool) },
                         contentAlignment = Alignment.Center,
                     ) {
@@ -571,8 +570,7 @@ private fun HomeActivity.Expanded(tool: Tool) {
                 Box(
                     Modifier.size(w, h)
                         .testTag("expanded-level")
-                        .clip(RoundedCornerShape(w * .47f))
-                        .background(Ink.copy(.50f))
+                        .glass(RoundedCornerShape(w * .47f), .37f, sample = false)
                 ) {
                     Level(tool, mark = false)
                 }

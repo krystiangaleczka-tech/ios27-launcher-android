@@ -232,7 +232,7 @@ fun HomeActivity.Notifications(p: Layer) {
 @Composable
 private fun Modifier.card(): Modifier {
     val shape = RoundedCornerShape(24.dp)
-    return glass(shape, .32f, sample = false).border(1.dp, White.copy(.16f), shape)
+    return glass(shape, .35f, sample = false)
 }
 
 @Composable

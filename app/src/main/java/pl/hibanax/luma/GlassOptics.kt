@@ -1,0 +1,223 @@
+package pl.hibanax.luma
+
+import android.graphics.BitmapShader
+import android.graphics.Canvas
+import android.graphics.Paint
+import android.graphics.RuntimeShader
+import android.graphics.Shader
+import android.os.Build
+import androidx.annotation.RequiresApi
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Rect
+import androidx.compose.ui.unit.IntSize
+import kotlin.math.*
+
+/** Coordinates stay in physical pixels. No screen readback or capture of another app. */
+internal data class Lens(
+    val bounds: Rect,
+    val radius: Float,
+    val density: Float,
+    val origin: Offset,
+    val window: IntSize,
+    val opacity: Float,
+    val dark: Boolean,
+    val haze: Float,
+    val bend: Float,
+    val prism: Float,
+    val focus: Offset = bounds.center,
+    val lift: Float = 0f,
+    val trail: Float = 0f,
+    val rail: Int = 0,
+) {
+    val shoulder
+        get() = min(min(bounds.width, bounds.height) * .34f, density * 17f)
+
+    val diffusion
+        get() = haze * (1f - .46f * lift)
+
+    val depth
+        get() = bend * shoulder * (.89f + .38f * lift)
+
+    val expanded
+        get() =
+            Rect(
+                min(bounds.left, bounds.left + trail),
+                bounds.top,
+                max(bounds.right, bounds.right + trail),
+                bounds.bottom,
+            )
+}
+
+internal fun interface GlassPainter {
+    fun draw(canvas: Canvas, lens: Lens)
+}
+
+// Screenshot and print canvases can be software even on a recent Android release.
+// Build each painter lazily and retain its shader or buffers with the surface.
+internal class SurfacePainter(private val paper: Backdrop) : GlassPainter {
+    private val software by lazy(LazyThreadSafetyMode.NONE) { RasterGlass(paper) }
+    private val accelerated by
+        lazy(LazyThreadSafetyMode.NONE) {
+            if (Build.VERSION.SDK_INT >= 33) {
+                try {
+                    OpticalShader(paper)
+                } catch (_: IllegalArgumentException) {
+                    software
+                }
+            } else software
+        }
+
+    override fun draw(canvas: Canvas, lens: Lens) {
+        if (lens.bounds.isEmpty || lens.window.width <= 0 || lens.window.height <= 0) return
+        (if (canvas.isHardwareAccelerated) accelerated else software).draw(canvas, lens)
+    }
+}
+
+/**
+ * The two images share UVs. The lip acts like a curved interface between air and glass. Only the
+ * image behind the surface goes through this pass. Text, icons and accessibility targets are
+ * ordinary Compose children.
+ */
+@RequiresApi(33)
+internal class OpticalShader(private val paper: Backdrop) : GlassPainter {
+    private val shader =
+        RuntimeShader(OPTICS).apply {
+            fun texture(bitmap: android.graphics.Bitmap) =
+                BitmapShader(bitmap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply {
+                    setFilterMode(BitmapShader.FILTER_MODE_LINEAR)
+                }
+            setInputShader("detail", texture(paper.image))
+            setInputShader("diffuse", texture(paper.frosted))
+        }
+    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).also { it.shader = shader }
+
+    override fun draw(canvas: Canvas, lens: Lens) =
+        with(lens) {
+            shader.setFloatUniform(
+                "box",
+                bounds.center.x,
+                bounds.center.y,
+                bounds.width / 2,
+                bounds.height / 2,
+            )
+            shader.setFloatUniform("edge", radius, shoulder, depth, density)
+            shader.setFloatUniform("finish", opacity, if (dark) 1f else 0f, diffusion, prism)
+            shader.setFloatUniform("finger", focus.x, focus.y, lift, trail)
+            shader.setFloatUniform(
+                "screen",
+                origin.x,
+                origin.y,
+                1f / window.width,
+                1f / window.height,
+            )
+            shader.setFloatUniform(
+                "texels",
+                paper.image.width.toFloat(),
+                paper.image.height.toFloat(),
+                paper.frosted.width.toFloat(),
+                paper.frosted.height.toFloat(),
+            )
+            shader.setFloatUniform(
+                "stripe",
+                android.graphics.Color.red(rail) / 255f,
+                android.graphics.Color.green(rail) / 255f,
+                android.graphics.Color.blue(rail) / 255f,
+                android.graphics.Color.alpha(rail) / 255f,
+            )
+            val area = expanded
+            canvas.drawRect(area.left, area.top, area.right, area.bottom, paint)
+        }
+}
+
+private const val OPTICS =
+    """
+uniform shader detail;
+uniform shader diffuse;
+uniform float4 box;
+uniform float4 edge;
+uniform float4 finish;
+uniform float4 finger;
+uniform float4 screen;
+uniform float4 texels;
+uniform float4 stripe;
+
+// A rounded contour and its outward unit normal, including the straight runs.
+float3 contour(float2 local) {
+    float2 delta = abs(local) - (box.zw - edge.xx);
+    float2 corner = max(delta, float2(0.0));
+    float arc = length(corner);
+    float2 axis = delta.x > delta.y ? float2(1.0,0.0) : float2(0.0,1.0);
+    float2 direction = arc > 0.0001 ? corner / max(arc,0.0001) : axis;
+    return float3(arc + min(0.0,max(delta.x,delta.y)) - edge.x, direction * sign(local));
+}
+
+float3 sampleAt(float2 pt, float fog) {
+    float2 uv = clamp((screen.xy + pt) * screen.zw, 0.0, 1.0);
+    float3 clearColor = detail.eval(uv * texels.xy).rgb;
+    float3 softColor = diffuse.eval(uv * texels.zw).rgb;
+    float3 paper = mix(clearColor,softColor,fog);
+    // When a thumb lifts, the same coloured line as its track passes through it.
+    if (stripe.a > 0.0) {
+        float line = 1.0 - smoothstep(1.8, 3.4, abs(pt.y-box.y) / edge.w);
+        paper = mix(paper, stripe.rgb, stripe.a * line);
+    }
+    return paper;
+}
+
+half4 main(float2 pixel) {
+    float2 p = pixel - box.xy;
+    float3 hit = contour(p);
+    if (abs(finger.w) > 0.001) {
+        // A trailing volume coalesces with the leading one. The cubic join has
+        // zero slope at its support boundary and vanishes on settling.
+        float3 second = contour(p - float2(finger.w,0.0));
+        float span = min(edge.y,abs(finger.w)) * 0.95;
+        float bridge = max(0.0, 1.0 - abs(hit.x-second.x) / max(span,0.001));
+        float3 nearHit = hit.x < second.x ? hit : second;
+        float2 n = mix(nearHit.yz, (hit.yz + second.yz)*0.5, bridge*bridge);
+        hit = float3(min(hit.x,second.x) - span*bridge*bridge*bridge/6.0, n/max(length(n),0.0001));
+    }
+    float mask = 1.0 - smoothstep(-0.65,0.65,hit.x);
+    if (mask < 0.001) return half4(0.0);
+    float inset = max(0.0,-hit.x);
+    float lip = 1.0 - smoothstep(0.0,edge.y,inset);
+    float2 n = hit.yz;
+    float lift = finger.z;
+
+    // Tangential travel through the curved bevel compared with air, for n=1.48.
+    float sine = lip * 0.89;
+    float offset = edge.z * sine * (inversesqrt(1.0-sine*sine) - inversesqrt(2.1904-sine*sine));
+    float2 local = pixel - n * offset - (p + (box.xy-finger.xy)*lift*0.42) *
+                   ((0.016 + 0.044*lift) * edge.z / max(edge.y,0.01));
+    float fog = finish.z * (1.0 - 0.42*lip);
+    float3 rgb = sampleAt(local,fog);
+    if (offset > 0.03 && finish.w > 0.0) {
+        float2 split = n * min(2.7*edge.w, offset * 0.18) * finish.w;
+        rgb.r = sampleAt(local+split, fog).r;
+        rgb.b = sampleAt(local-split, fog).b;
+    }
+
+    // Subtle vibrancy. Keep a little more dark tint behind white glyphs in daylight.
+    float value = dot(rgb,float3(0.213,0.715,0.072));
+    rgb = mix(float3(value),rgb,1.19 + lift*0.12);
+    float opacity = min(1.0, finish.x + 0.16 * finish.y * smoothstep(0.46,0.94,value) * (1.0-finish.x));
+    float3 dye = mix(float3(0.976,0.984,1.0),float3(0.078,0.079,0.122),finish.y);
+    rgb = mix(rgb,dye,opacity);
+
+    float2 lamp = float2(-0.74,-1.0) + 1.15*lift*(finger.xy-box.xy)/box.zw;
+    lamp = lamp / max(0.01,length(lamp));
+    float incidence = dot(n,lamp);
+    float spot = pow(max(incidence,0.0),5.0) + 0.68 * pow(max(-incidence,0.0),8.0);
+    float fresnel = 0.042 + 0.958 * pow(1.0 - sqrt(1.0-sine*sine), 5.0);
+    float rim = 1.0 - smoothstep(0.42,1.24,inset/edge.w);
+    float shade = lip * (1.0-rim) * (0.14 - 0.07*incidence);
+    rgb *= 1.0 - shade;
+    float reflection = (0.13+spot*0.86)*rim + lip*(fresnel + spot*0.25);
+    float2 cursor = (pixel-finger.xy) / min(106.0*edge.w,box.w + 36.0*edge.w);
+    float shine = lift * 0.24 * exp(-dot(cursor,cursor)*2.1);
+    float caustic = 1.0-smoothstep(0.0,0.22,abs(lip-0.50));
+    reflection += shine + 0.075 * caustic * (0.4+spot) + 0.034 * (1.0-p.y/box.w);
+    rgb = mix(rgb,float3(1.0), clamp(reflection,0.0,0.95));
+    return half4(clamp(rgb,0.0,1.0)*mask,mask);
+}
+"""

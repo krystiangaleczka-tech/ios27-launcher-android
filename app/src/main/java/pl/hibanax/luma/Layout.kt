@@ -48,6 +48,10 @@ data class Look(
     val theme: Tone = Tone.Auto,
     val captions: Tone = Tone.Auto,
     val panelButtons: Boolean = false,
+    val refraction: Float = .86f,
+    val diffusion: Float = .64f,
+    val dispersion: Float = .57f,
+    val simpleGlass: Boolean = false,
 )
 
 @Serializable
@@ -448,6 +452,11 @@ data class Layout(
             require(pages.any { it !in p.hidden } && pages.containsAll(p.hidden))
             require(
                 p.look.hue in 0f..360f && p.look.saturation in 0f..1f && p.look.opacity in 0f..1f
+            )
+            require(
+                p.look.refraction in 0f..1f &&
+                    p.look.diffusion in 0f..1f &&
+                    p.look.dispersion in 0f..1f
             )
             require(
                 p.look.iconChoices.size <= 2000 &&

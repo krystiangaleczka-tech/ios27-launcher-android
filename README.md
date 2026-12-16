@@ -10,6 +10,30 @@ Polski ekran główny dla Androida 12 lub nowszego, opracowany według „Planu 
 
 Zrzuty pochodzą z testów interfejsu. Po instalacji zobaczysz własne aplikacje, powiadomienia i odtwarzacze.
 
+## Szkło w wersji 0.4.0
+
+Otwórz **Ustawienia Luma → Wygląd i szkło**. Przeciągnij soczewkę po liniach. Dotknij wzoru, by przełączyć się między tapetą i szachownicą. Po puszczeniu soczewka wróci do środka. Ustawienia są osobne dla każdego profilu. Haczyk zapisuje, krzyżyk anuluje. Przycisk **Przywróć ustawienia szkła** przywraca cztery suwaki do wartości początkowych.
+
+<p>
+  <img src="qa/screens/glass.png" width="238" alt="Podgląd szkła na tapecie i cztery suwaki">
+  <img src="qa/screens/glass-grid.png" width="238" alt="Soczewka przesunięta na szachownicy">
+  <img src="qa/screens/glass-simple.png" width="238" alt="Wariant uproszczony i opcje dostępności">
+</p>
+
+| Ustawienie | Co zmienia |
+|---|---|
+| Krycie szkła | Ilość jasnego lub ciemnego zabarwienia. Domyślnie 36%. |
+| Załamanie światła | Stopień ugięcia linii przy krawędzi. Domyślnie 86%. Przy 0% nie ma rozdzielenia kolorów. |
+| Rozmycie szkła | Miękkość obrazu pod powierzchnią. Domyślnie 64%. Pełne panele zachowują dodatkowe rozmycie pod tekstem. |
+| Rozszczepienie barw | Szerokość barwnego obrysu przy załamaniu. Domyślnie 57%. |
+| Proste szkło | Lżejsza warstwa z próbką tła i obrysem, bez soczewki i sprężystych odblasków. |
+| Ogranicz ruch | Wyłącza sprężynowanie i refleks pod palcem. Nadal możesz przesuwać kontrolki. |
+| Ogranicz przezroczystość | Jednolite tło ma pierwszeństwo przed pozostałymi opcjami szkła. |
+
+Przytrzymaj „Szukaj” i przesuń palec. Refleks podąża za gestem, a powierzchnia odkształca się w kierunku ruchu. Przeciągnij przełącznik lub wybór motywu w poziomie. Uchwyt suwaka unosi się pod palcem i wraca na miejsce przy końcu zakresu. Na pulpicie efekt obejmuje też dock, foldery i opcjonalny styl ikon **Szklane**. Zwykłe kolorowe ikony pozostają domyślne.
+
+Luma rysuje materiał własnym kodem na podstawie własnej tapety i elementów sterujących. Android 13 lub nowszy z akceleracją używa AGSL. Android 12 i zrzuty programowe mają wariant obliczany na mniejszej próbce, więc drobne refleksy mogą się różnić. Efekt pozostaje wewnątrz launchera. [Jak działa szkło i jak je sprawdzić](qa/SZKLO.md).
+
 ## Co wypróbować w wersji 0.4.0
 
 - **Przesuń palcem po „Szukaj”** w prawo do dalszych stron lub w lewo do wcześniejszych. Kropki pokazują położenie w aktywnym profilu. Puszczenie palca zatwierdza stronę. Krótkie dotknięcie otwiera wyszukiwarkę. W trybie edycji przycisk otwiera listę stron.
@@ -28,13 +52,13 @@ Zrzuty pochodzą z testów interfejsu. Po instalacji zobaczysz własne aplikacje
 ## Wygląd według planu
 
 - **Pulpit R01** ma dwa widżety, sześć rzędów i osobny dock. Systemowe paski i obszary dotyku mogą przesunąć siatkę. Przy braku informacji o wycięciu przyjmujemy środek górnego paska.
-- **Tapeta Perła** jest domyślna dla nowych układów. Aktualizacja zachowuje dotychczasowe tło. Aby wypróbować nowe, wybierz **Ustawienia Luma → Tapety i blokada → Pulpit → Perła** i zatwierdź.
+- **Tapeta Perła** jest domyślna dla nowych układów. Aktualizacja zachowuje dotychczasowe tło. Aby wypróbować nowe, wybierz **Ustawienia Luma → Tapety i blokada → Pulpit → Perła → Zapisz parę w Luma**.
 - **Font Inter** na licencji OFL 1.1 obsługuje polskie litery i cyfry o równych szerokościach. Domyślne ikony pozostają kolorowe.
 - **Narzędzia R23, duże suwaki R26 i powiadomienia R43** korzystają ze wspólnej rozmytej kopii tapety. Pod kartami nie widać ikon pulpitu. Po włączeniu opcji **Ogranicz przezroczystość** tło jest jednolite.
 
 ## Nowości w wersji 0.3.0
 
-- **Kapsuła aktywności** pokazuje minutnik, muzykę i dostępne skróty z powiadomień o połączeniach lub nawigacji. Na ekranie szerszym niż 365 dp obok niej mieści się druga aktywność. Przytrzymaj kapsułę, żeby zobaczyć listę. **Przypnij** ustawia wybraną aktywność jako pierwszą do jej zakończenia. Rozwinięty panel zamkniesz strzałką w jego dolnym wierszu, przyciskiem Wstecz lub przesunięciem panelu w górę.
+- **Kapsuła aktywności** pokazuje minutnik, muzykę i dostępne skróty z powiadomień o połączeniach lub nawigacji. Druga aktywność pojawia się obok na ekranie szerszym niż 365 dp, jeśli jest miejsce między wycięciem a ikonami systemu. Przytrzymaj kapsułę, żeby zobaczyć listę. **Przypnij** ustawia wybraną aktywność jako pierwszą do jej zakończenia. Rozwinięty panel zamkniesz strzałką w jego dolnym wierszu, przyciskiem Wstecz lub przesunięciem panelu w górę.
 - **Minutnik** otworzysz z narzędzi albo po przytrzymaniu kapsuły. Wpisz minuty i sekundy lub wybierz szybki start na 1, 5 lub 15 minut. Pauza, wznowienie i dodanie minuty są dostępne także w panelu aktywności. Pauza jest zapisana lokalnie. Odliczanie korzysta z czasu telefonu. Do budzenia o określonej porze użyj systemowego Zegara.
 - **Muzyka** korzysta z sesji Androida. Włącz dostęp do powiadomień i wskaż aplikacje. Gdy dostępnych jest kilka sesji, dotknij przycisku **Wybierz odtwarzacz**. Możesz wrócić do wyboru automatycznego. Przyciski zależą od dostępnych akcji. Pasek jest interaktywny tylko dla utworów ze znaną długością, pozycją i obsługą przewijania.
 - **Powiadomienia** mają widoki Liczba, Stosy i Lista. Liczba i odznaki odnoszą się do aktywnych wpisów. Przeciągnij kartę w lewo lub dotknij trzech kropek. **Ukryj w Luma** zachowuje powiadomienie w Androidzie. **Usuń z telefonu** jest dostępne dla usuwalnych wpisów. Treść pozostaje domyślnie ukryta.

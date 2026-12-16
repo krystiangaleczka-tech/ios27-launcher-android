@@ -166,7 +166,7 @@ fun HomeActivity.Appearance(icons: Boolean) {
             save(state.update(state.profile.copy(look = draft)))
             desktop()
         },
-        max = if (icons) .54f else .59f,
+        max = if (icons) .54f else .82f,
     ) {
         if (icons) {
             Choices(listOf("Małe z podpisami", "Duże bez etykiet"), if (draft.large) 1 else 0) {
@@ -224,13 +224,7 @@ fun HomeActivity.Appearance(icons: Boolean) {
             Choices(Tone.entries.map { it.title }, draft.theme.ordinal) {
                 apply(draft.copy(theme = Tone.entries[it]))
             }
-            Text("Krycie szkła   ${(draft.opacity*100).roundToInt()}%")
-            Slider(
-                draft.opacity,
-                { apply(draft.copy(opacity = it)) },
-                Modifier.semantics { contentDescription = "Krycie szkła" },
-                enabled = !draft.solid,
-            )
+            MaterialSettings(draft, ::apply)
             Text("Podpisy na pulpicie")
             Choices(listOf("Jasne", "Ciemne", "Auto"), draft.captions.ordinal) {
                 apply(draft.copy(captions = Tone.entries[it]))
@@ -254,26 +248,7 @@ fun HomeActivity.Appearance(icons: Boolean) {
 
 @Composable
 private fun ColorTrack(label: String, value: Float, colors: List<Color>, onValue: (Float) -> Unit) {
-    Box(contentAlignment = Alignment.Center) {
-        Box(
-            Modifier.fillMaxWidth()
-                .padding(horizontal = 10.dp)
-                .height(13.dp)
-                .clip(CircleShape)
-                .background(Brush.horizontalGradient(colors))
-        )
-        Slider(
-            value,
-            onValue,
-            Modifier.semantics { contentDescription = label },
-            colors =
-                SliderDefaults.colors(
-                    activeTrackColor = Color.Transparent,
-                    inactiveTrackColor = Color.Transparent,
-                    thumbColor = White,
-                ),
-        )
-    }
+    GlassSlider(value, onValue, Modifier.semantics { contentDescription = label }, colors = colors)
 }
 
 @Composable

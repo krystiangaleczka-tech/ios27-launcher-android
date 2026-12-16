@@ -88,7 +88,24 @@ internal fun stretch(
     )
 }
 
-internal data class LensRegion(val bounds: Rect, val trail: Float = 0f)
+internal data class LensRegion(val bounds: Rect, val trail: Float = 0f, val rail: Rail? = null)
+
+/**
+ * Pigment of the glass panel a control sits on. A clear knob or lens dyes the wallpaper the same
+ * way, so it shows that panel rather than a hole through it. Zero coverage: the wallpaper itself.
+ */
+internal data class Backing(val dark: Boolean, val coverage: Float)
+
+internal val LocalBacking = staticCompositionLocalOf { Backing(dark = true, coverage = 0f) }
+
+/** Pigment share of a [glass] surface. The opacity control changes pigment only. */
+internal fun Look.coverage(strength: Float, sample: Boolean = true, dark: Boolean = true) =
+    if (solid) 1f
+    else
+        (strength +
+                (1f - strength) * opacity * (if (dark) .87f else .76f) +
+                if (!sample && dark) .08f else 0f)
+            .coerceIn(0f, 1f)
 
 /**
  * The backdrop is sampled in window coordinates, while highlights and refraction follow the local
@@ -103,27 +120,22 @@ internal fun Modifier.glass(
     depth: Dp = 0.dp,
     interactive: Boolean = depth < 10.dp,
     lifted: Boolean = false,
-    rail: Color = Color.Transparent,
     region: ((Size) -> LensRegion)? = null,
     tint: Float? = null,
     localTexture: Boolean = false,
+    wash: Color = Color.Transparent,
+    refraction: Float = 1f,
 ): Modifier {
     val look = LocalLook.current
     val paper = LocalBackdrop.current
     val window = LocalDisplay.current
     val base = if (dark) Color(0xff171825) else Color(0xfffafbff)
     val simple = look.solid || look.simpleGlass || paper == null
-    // Stronger tint for small controls in the panels. The opacity control
-    // changes pigment only. Haze, surface curvature and dispersion are independent.
+    // Stronger tint for small controls in the panels. Haze, surface curvature and dispersion are
+    // independent of the pigment.
     val coverage =
-        when {
-            look.solid -> 1f
-            tint != null -> tint
-            else ->
-                strength +
-                    (1f - strength) * look.opacity * (if (dark) .87f else .76f) +
-                    if (!sample && dark) .08f else 0f
-        }.coerceIn(0f, 1f)
+        if (tint != null && !look.solid) tint.coerceIn(0f, 1f)
+        else look.coverage(strength, sample, dark)
     val moving = !simple && !look.still
     val glint = remember { Glint() }
     val pressure =
@@ -223,12 +235,13 @@ internal fun Modifier.glass(
                             coverage,
                             dark,
                             haze,
-                            look.refraction,
+                            look.refraction * refraction,
                             look.dispersion,
                             focus,
                             lift,
                             part?.trail ?: 0f,
-                            rail.toArgb(),
+                            part?.rail,
+                            wash.toArgb(),
                         )
                     drawIntoCanvas { painter.draw(it.nativeCanvas, lens) }
                 }

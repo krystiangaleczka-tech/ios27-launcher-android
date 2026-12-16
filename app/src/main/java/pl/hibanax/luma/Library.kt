@@ -191,11 +191,14 @@ fun HomeActivity.Search(all: Boolean) {
             Round(Icons.Rounded.Close, "Zamknij", ::back)
         }
         if (profiles.isNotEmpty())
-            Choices(
-                listOf("Wszystkie", "Osobiste", profiles.singleOrNull() ?: "Inne profile"),
-                scope,
-            ) {
-                scope = it
+            // Same pigment as the 0xc5171726 veil behind this screen.
+            CompositionLocalProvider(LocalBacking provides Backing(true, .77f)) {
+                Choices(
+                    listOf("Wszystkie", "Osobiste", profiles.singleOrNull() ?: "Inne profile"),
+                    scope,
+                ) {
+                    scope = it
+                }
             }
         Text(
             when {

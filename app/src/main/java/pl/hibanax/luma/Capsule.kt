@@ -261,7 +261,11 @@ private fun HomeActivity.ActivityCard(item: ActivityKey, allowPin: Boolean) {
             ActivityKey.Timer -> RunningTimer()
             ActivityKey.Charging ->
                 Text("${device.battery}%", style = figures, fontSize = 30.sp, color = Mint)
-            is ActivityKey.Media -> Player(compact = true)
+            // The expanded capsule is black behind its cards.
+            is ActivityKey.Media ->
+                CompositionLocalProvider(LocalBacking provides Backing(true, 1f)) {
+                    Player(compact = true)
+                }
             is ActivityKey.Link ->
                 item.link()?.let { alert ->
                     Option(sourceName(alert.src), "Otwórz aplikację") { followAlert(alert) }

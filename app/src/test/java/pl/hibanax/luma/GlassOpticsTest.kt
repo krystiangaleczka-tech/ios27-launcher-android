@@ -52,7 +52,15 @@ class GlassOpticsTest {
         val canvas = node.beginRecording()
         try {
             painter.draw(canvas, lens)
-            painter.draw(canvas, lens.copy(lift = 1f, trail = 8f, rail = Color.BLUE))
+            painter.draw(
+                canvas,
+                lens.copy(
+                    lift = 1f,
+                    trail = 8f,
+                    rail = Rail(Rect(0f, 50f, 244f, 64f), Color.BLUE, Color.GREEN, 120f),
+                    wash = Color.argb(38, 230, 242, 255),
+                ),
+            )
         } finally {
             node.endRecording()
         }
@@ -147,6 +155,24 @@ class GlassOpticsTest {
     }
 
     @Test
+    fun aClearKnobShowsItsTrackAboveThePanelPigmentAndUnderItsOwnTint() {
+        val painter = RasterGlass(grid())
+        val track = Rail(Rect(0f, 50f, 244f, 64f), Color.GREEN, Color.RED, 122f)
+        // Full panel pigment: the wallpaper is gone, the track is not.
+        val knob = render(painter, lens.copy(opacity = 1f, dark = true, rail = track))
+        assertTrue(Color.green(knob[80, 57]) > 200 && Color.red(knob[80, 57]) < 60)
+        assertTrue(Color.red(knob[160, 57]) > 200 && Color.green(knob[160, 57]) < 60)
+        assertTrue(Color.green(knob[80, 30]) < 60)
+        val tinted =
+            render(
+                painter,
+                lens.copy(opacity = 1f, dark = true, rail = track, wash = Color.argb(128, 255, 255, 255)),
+            )
+        assertTrue(Color.green(tinted[80, 30]) in 120..160)
+        assertTrue(Color.red(tinted[80, 57]) in 110..150)
+    }
+
+    @Test
     fun lightingAndPositionAreLocalToEachSurface() {
         val painter = SurfacePainter(grid())
         val left = render(painter, lens.copy(lift = 1f, focus = Offset(28f, 54f)))
@@ -155,7 +181,8 @@ class GlassOpticsTest {
         val shift = render(painter, lens.copy(origin = Offset(5f, 0f)))
         assertFalse(render(painter).sameAs(shift))
         val soft = render(painter, lens.copy(haze = 1f))
-        val raised = render(painter, lens.copy(haze = 1f, lift = 1f, rail = Color.BLUE))
+        val track = Rail(Rect(0f, 52f, 244f, 62f), Color.BLUE)
+        val raised = render(painter, lens.copy(haze = 1f, lift = 1f, rail = track))
         assertTrue(Color.blue(raised[121, 57]) > Color.blue(soft[121, 57]))
     }
 

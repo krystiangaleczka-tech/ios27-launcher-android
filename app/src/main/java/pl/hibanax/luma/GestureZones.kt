@@ -249,11 +249,15 @@ internal fun HomeActivity.GestureZones() {
                     Modifier.padding(horizontal = 5.dp),
                     fontWeight = FontWeight.Medium,
                 )
-                Choices(
-                    edgeOptions.map { if (it == 0) "Auto" else "$it dp" },
-                    edgeOptions.indexOf(guard),
+                CompositionLocalProvider(
+                    LocalBacking provides Backing(true, LocalLook.current.coverage(.9f))
                 ) {
-                    guard = edgeOptions[it]
+                    Choices(
+                        edgeOptions.map { if (it == 0) "Auto" else "$it dp" },
+                        edgeOptions.indexOf(guard),
+                    ) {
+                        guard = edgeOptions[it]
+                    }
                 }
                 Note(
                     "Ciemne pasy pozostają dla systemu. Jeśli Wstecz koliduje ze zmianą strony, zwiększ margines. Luma widzi tylko dotyk przekazany przez Androida."

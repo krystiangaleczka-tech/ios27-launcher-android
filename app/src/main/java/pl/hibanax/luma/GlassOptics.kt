@@ -12,6 +12,17 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.unit.IntSize
 import kotlin.math.*
 
+/**
+ * A track painted on the panel under a clear knob, in the same local pixels as [Lens.bounds]. Its
+ * ends are round. Left of [split] it shows [left], right of it [right].
+ */
+internal data class Rail(
+    val bounds: Rect,
+    val left: Int,
+    val right: Int = left,
+    val split: Float = bounds.right,
+)
+
 /** Coordinates stay in physical pixels. No screen readback or capture of another app. */
 internal data class Lens(
     val bounds: Rect,
@@ -27,7 +38,8 @@ internal data class Lens(
     val focus: Offset = bounds.center,
     val lift: Float = 0f,
     val trail: Float = 0f,
-    val rail: Int = 0,
+    val rail: Rail? = null,
+    val wash: Int = 0,
 ) {
     val shoulder
         get() = min(min(bounds.width, bounds.height) * .34f, density * 17f)
@@ -128,13 +140,26 @@ internal class OpticalShader(private val paper: Backdrop) : GlassPainter {
                 paper.frosted.width.toFloat(),
                 paper.frosted.height.toFloat(),
             )
+            fun colour(name: String, argb: Int) =
+                shader.setFloatUniform(
+                    name,
+                    android.graphics.Color.red(argb) / 255f,
+                    android.graphics.Color.green(argb) / 255f,
+                    android.graphics.Color.blue(argb) / 255f,
+                    android.graphics.Color.alpha(argb) / 255f,
+                )
+            val line = rail?.bounds ?: Rect.Zero
             shader.setFloatUniform(
-                "stripe",
-                android.graphics.Color.red(rail) / 255f,
-                android.graphics.Color.green(rail) / 255f,
-                android.graphics.Color.blue(rail) / 255f,
-                android.graphics.Color.alpha(rail) / 255f,
+                "track",
+                line.center.x,
+                line.center.y,
+                line.width / 2,
+                line.height / 2,
             )
+            shader.setFloatUniform("cut", rail?.split ?: 0f)
+            colour("stripe", rail?.left ?: 0)
+            colour("beyond", rail?.right ?: 0)
+            colour("wash", wash)
             val area = expanded
             canvas.drawRect(area.left, area.top, area.right, area.bottom, paint)
         }
@@ -151,6 +176,10 @@ uniform float4 finger;
 uniform float4 screen;
 uniform float4 texels;
 uniform float4 stripe;
+uniform float4 beyond;
+uniform float4 track;
+uniform float cut;
+uniform float4 wash;
 
 // A rounded contour and its outward unit normal, including the straight runs.
 float3 contour(float2 local) {
@@ -166,13 +195,17 @@ float3 sampleAt(float2 pt, float fog) {
     float2 uv = clamp((screen.xy + pt) * screen.zw, 0.0, 1.0);
     float3 clearColor = detail.eval(uv * texels.xy).rgb;
     float3 softColor = diffuse.eval(uv * texels.zw).rgb;
-    float3 paper = mix(clearColor,softColor,fog);
-    // When a thumb lifts, the same coloured line as its track passes through it.
-    if (stripe.a > 0.0) {
-        float line = 1.0 - smoothstep(1.8, 3.4, abs(pt.y-box.y) / edge.w);
-        paper = mix(paper, stripe.rgb, stripe.a * line);
-    }
-    return paper;
+    return mix(clearColor,softColor,fog);
+}
+
+// The track a clear knob rests on. It lies on the panel, above its pigment, and bends at the rim
+// like the rest of the backdrop. Zero half size: no track.
+float4 railAt(float2 pt) {
+    float radius = min(track.z, track.w);
+    float2 q = abs(pt - track.xy) - (track.zw - float2(radius));
+    float d = length(max(q, float2(0.0))) + min(max(q.x,q.y), 0.0) - radius;
+    float4 c = mix(stripe, beyond, smoothstep(-0.5, 0.5, pt.x - cut));
+    return float4(c.rgb, c.a * (1.0 - smoothstep(-0.5, 0.5, d)));
 }
 
 // LiquidGlassKit's polynomial smooth union. Its exact gradient is the same mix of both
@@ -226,6 +259,11 @@ half4 main(float2 pixel) {
     float opacity = min(1.0, finish.x + 0.16 * finish.y * smoothstep(0.46,0.94,value) * (1.0-finish.x));
     float3 dye = mix(float3(0.976,0.984,1.0),float3(0.078,0.079,0.122),finish.y);
     rgb = mix(rgb,dye,opacity);
+    if (track.z > 0.0) {
+        float4 line = railAt(local);
+        rgb = mix(rgb, line.rgb, line.a);
+    }
+    rgb = mix(rgb, wash.rgb, wash.a);
 
     float2 lamp = float2(-0.74,-1.0) + 1.15*lift*(finger.xy-box.xy)/box.zw;
     lamp = lamp / max(0.01,length(lamp));

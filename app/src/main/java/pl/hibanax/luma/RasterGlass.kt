@@ -37,6 +37,7 @@ internal class RasterGlass(private val paper: Backdrop) : GlassPainter {
     private val target = RectF()
     private val lead = FloatArray(3)
     private val tail = FloatArray(3)
+    private val pigment = FloatArray(3)
 
     /** Signed distance to a rounded box centred at the origin, then its outward unit normal. */
     private fun contour(u: Float, v: Float, right: Float, bottom: Float, radius: Float, out: FloatArray) {
@@ -144,17 +145,20 @@ internal class RasterGlass(private val paper: Backdrop) : GlassPainter {
                                 (sy - ny * split) / window.height,
                             )
                     val fog = mist * (1f - .42f * lip)
-                    val stripe =
-                        if (abs(sy - origin.y - middle.y) < 2.6f * density) Color.alpha(rail) / 255f
-                        else 0f
-                    val r = channel(samples, red, 16, fog, rail, stripe)
-                    val g = channel(samples, green, 8, fog, rail, stripe)
-                    val b = channel(samples, blue, 0, fog, rail, stripe)
+                    val r = channel(samples, red, 16, fog)
+                    val g = channel(samples, green, 8, fog)
+                    val b = channel(samples, blue, 0, fog)
                     val mean = .213f * r + .715f * g + .072f * b
                     val cover =
                         if (dark)
                             opacity + .16f * ((mean - 117) / 123f).coerceIn(0f, 1f) * (1f - opacity)
                         else opacity
+                    pigment[0] = dye(r, mean, if (dark) 20f else 249f, cover)
+                    pigment[1] = dye(g, mean, if (dark) 20f else 251f, cover)
+                    pigment[2] = dye(b, mean, if (dark) 31f else 255f, cover)
+                    // The track lies on the panel above its pigment, as in the shader.
+                    if (rail != null) track(rail, sx - origin.x, sy - origin.y, max(dx, dy))
+                    if (Color.alpha(wash) > 0) paint(wash, Color.alpha(wash) / 255f)
                     val dot = (nx * lampX + ny * lampY) / length
                     val square = dot * dot
                     val spot = square * square * if (dot > 0) dot else square * square * .68f
@@ -172,36 +176,43 @@ internal class RasterGlass(private val paper: Backdrop) : GlassPainter {
                     buffer[index] =
                         Color.argb(
                             (mask * 255).roundToInt(),
-                            finish(r, mean, if (dark) 20f else 249f, cover, shade, shine),
-                            finish(g, mean, if (dark) 20f else 251f, cover, shade, shine),
-                            finish(b, mean, if (dark) 31f else 255f, cover, shade, shine),
+                            finish(pigment[0], shade, shine),
+                            finish(pigment[1], shade, shine),
+                            finish(pigment[2], shade, shine),
                         )
                 }
             }
         }
 
-    private fun channel(
-        s: PaperSamples,
-        i: Int,
-        bits: Int,
-        fog: Float,
-        line: Int,
-        weight: Float,
-    ): Float {
+    private fun channel(s: PaperSamples, i: Int, bits: Int, fog: Float): Float {
         val a = (s.sharp[i] ushr bits) and 255
         val b = (s.blurred[i] ushr bits) and 255
-        return (a + (b - a) * fog) * (1f - weight) + ((line ushr bits) and 255) * weight
+        return a + (b - a) * fog
     }
 
-    private fun finish(
-        channel: Float,
-        mean: Float,
-        dye: Float,
-        cover: Float,
-        shade: Float,
-        shine: Float,
-    ): Int {
-        val value = (channel + .19f * (channel - mean)) * (1f - cover) + dye * cover
-        return (value * shade * (1f - shine) + 255f * shine).roundToInt().coerceIn(0, 255)
+    private fun dye(channel: Float, mean: Float, dye: Float, cover: Float) =
+        (channel + .19f * (channel - mean)) * (1f - cover) + dye * cover
+
+    /** Round-ended track and its two colours, antialiased over one sample step. */
+    private fun track(rail: Rail, x: Float, y: Float, step: Float) {
+        val line = rail.bounds
+        val radius = min(line.width, line.height) / 2
+        val qx = abs(x - line.center.x) - (line.width / 2 - radius)
+        val qy = abs(y - line.center.y) - (line.height / 2 - radius)
+        val distance = hypot(max(qx, 0f), max(qy, 0f)) + min(max(qx, qy), 0f) - radius
+        val cover = (.5f - distance / step).coerceIn(0f, 1f)
+        if (cover == 0f) return
+        val right = (.5f + (x - rail.split) / step).coerceIn(0f, 1f)
+        if (right < 1f) paint(rail.left, cover * (1f - right) * Color.alpha(rail.left) / 255f)
+        if (right > 0f) paint(rail.right, cover * right * Color.alpha(rail.right) / 255f)
     }
+
+    private fun paint(color: Int, weight: Float) {
+        pigment[0] += (Color.red(color) - pigment[0]) * weight
+        pigment[1] += (Color.green(color) - pigment[1]) * weight
+        pigment[2] += (Color.blue(color) - pigment[2]) * weight
+    }
+
+    private fun finish(value: Float, shade: Float, shine: Float) =
+        (value * shade * (1f - shine) + 255f * shine).roundToInt().coerceIn(0, 255)
 }

@@ -226,6 +226,8 @@ fun HomeActivity.Sheet(
     body: @Composable ColumnScope.() -> Unit,
 ) {
     val dim = LocalDim.current
+    val pigment = .84f
+    val backing = Backing(dim, LocalLook.current.coverage(pigment, dark = dim))
     Box(
         Modifier.fillMaxSize()
             .background(Color.Black.copy(if (max < .7f) .05f else .36f))
@@ -240,11 +242,14 @@ fun HomeActivity.Sheet(
                 Modifier.fillMaxWidth()
                     .semantics { paneTitle = title }
                     .heightIn(max = maxHeight * max)
-                    .glass(RoundedCornerShape(34.dp), .84f, dark = dim, depth = 12.dp)
+                    .glass(RoundedCornerShape(34.dp), pigment, dark = dim, depth = 12.dp)
                     .pointerInput(Unit) { detectTapGestures {} }
                     .padding(16.dp)
             ) {
-                CompositionLocalProvider(LocalContentColor provides if (dim) White else Ink) {
+                CompositionLocalProvider(
+                    LocalContentColor provides if (dim) White else Ink,
+                    LocalBacking provides backing,
+                ) {
                     Row(
                         verticalAlignment = Alignment.CenterVertically,
                         modifier = Modifier.fillMaxWidth(),

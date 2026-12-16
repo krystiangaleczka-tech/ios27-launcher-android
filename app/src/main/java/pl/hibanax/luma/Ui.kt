@@ -28,12 +28,13 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.*
 import androidx.compose.ui.unit.*
 
+// Inter (OFL 1.1): open font with Polish letters and tabular figures (plan, T37).
 @OptIn(ExperimentalTextApi::class)
-val roboto =
+val sans =
     FontFamily(
         listOf(300, 400, 500, 600, 700).map { weight ->
             Font(
-                R.font.roboto,
+                R.font.inter,
                 weight = FontWeight(weight),
                 variationSettings = FontVariation.Settings(FontVariation.weight(weight)),
             )
@@ -49,13 +50,15 @@ val LocalDisplay = compositionLocalOf { IntSize(1, 1) }
 val LocalDim = compositionLocalOf { true }
 val captionStyle =
     TextStyle(
-        fontFamily = roboto,
+        fontFamily = sans,
         color = White,
         fontSize = 12.sp,
-        fontWeight = FontWeight.Medium,
-        shadow = Shadow(Color.Black.copy(.82f), Offset(0f, 1.3f), 5f),
+        fontWeight = FontWeight.Normal,
+        letterSpacing = 0.sp,
+        // R01: thin labels with only a soft shadow for contrast on a light wallpaper.
+        shadow = Shadow(Color.Black.copy(.45f), Offset(0f, 1f), 3f),
     )
-val figures = TextStyle(fontFamily = roboto, fontFeatureSettings = "tnum", letterSpacing = (-1).sp)
+val figures = TextStyle(fontFamily = sans, fontFeatureSettings = "tnum", letterSpacing = (-1).sp)
 
 @Composable fun Tone.dark() = this == Tone.Dark || (this == Tone.Auto && isSystemInDarkTheme())
 

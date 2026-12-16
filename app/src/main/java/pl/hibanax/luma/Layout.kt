@@ -50,7 +50,7 @@ data class Look(
 
 @Serializable
 data class Paper(
-    val source: String = "dusk",
+    val source: String = "pearl",
     val x: Float = .5f,
     val y: Float = .5f,
     val zoom: Float = 1f,
@@ -60,7 +60,7 @@ data class Paper(
 @Serializable
 data class Pairing(
     val home: Paper = Paper(),
-    val lock: Paper = Paper("tide"),
+    val lock: Paper = Paper(),
     val tall: Float = 1.25f,
     val serif: Boolean = false,
     val battery: Boolean = true,
@@ -482,5 +482,5 @@ data class Layout(
     }
 }
 
-val papers = listOf("dusk", "tide", "sand")
+val papers = listOf("pearl", "dusk", "tide", "sand")
 val hashPattern = Regex("[a-f0-9]{64}")

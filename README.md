@@ -8,16 +8,27 @@ Polski ekran główny dla Androida 12 lub nowszego, opracowany według „Planu 
   <img src="qa/screens/alerts.png" width="238" alt="Powiadomienia z rozwiniętą grupą">
 </p>
 
-Zrzuty pochodzą z testów interfejsu. Telefon pokaże zainstalowane aplikacje i ich prawdziwe nazwy.
+Zrzuty pochodzą z testów interfejsu. Telefon pokaże zainstalowane aplikacje i ich prawdziwe nazwy. W testach Robolectric pulpit pod panelami nie jest rozmyty, bo efekt rozmycia działa dopiero na telefonie.
+
+## Wygląd według ramek z planu
+
+- **Pulpit (R01)** ma proporcje pionowe z planu: widżety od 9,3% wysokości ekranu, sześć rzędów co 11,6%, pastylka **Szukaj** od 80,1% i dock od 85,8% do 98,6%. Ikona i widżet zaczynają się u góry komórki, a podpis leży tuż pod nią. Paski systemu przesuwają tylko górę siatki i dock, szerokość ikon zostaje bez zmian.
+- **Wyspa** leży na przedniej kamerze, w wierszu paska stanu. Gdy Android nie poda wycięcia, Luma używa położenia z R01. Pulpit nie ma już dzwonka ani zębatki u góry. Ich miejsce zajmują niewidoczne pola pod paskiem systemu, z nazwami **Powiadomienia** i **Narzędzia** dla TalkBack.
+- **Tapeta Perła** jest domyślna dla nowych układów. Zapisane układy zachowują wybraną wcześniej tapetę.
+- **Font Inter** (OFL 1.1) zastępuje Roboto. Podpisy ikon mają zwykłą grubość i lekki cień. Pastylka **Szukaj** jest jasna i mała.
+- **Narzędzia (R23)** nie mają tytułu. U góry są tylko plus i krzyżyk, pod nimi stan baterii i zębatka **Ustawienia Luma**. Tło przepuszcza rozmyty pulpit, włączona latarka ma bursztynowe koło.
+- **Rozwinięta jasność i głośność (R26)** to duży suwak na środku i trzy okrągłe akcje pod nim.
+- **Powiadomienia (R43)** leżą na rozmytym pulpicie. U góry są data i duży zegar, karty z czasem w prawym górnym rogu są na dole. Wybór Liczba, Stosy i Lista jest pod kartami.
+- **Rozwinięta wyspa (R36)** to czarny panel, który zaczyna się na wysokości wyspy. Miejsce kamery zostaje puste. Zwinięcie jest na dole panelu.
 
 ## Nowości w wersji 0.3.0
 
-- **Kapsuła aktywności** pokazuje minutnik, muzykę i dostępne skróty z powiadomień o połączeniach lub nawigacji. Na ekranie szerszym niż 365 dp obok niej mieści się druga aktywność. Przytrzymaj kapsułę, żeby zobaczyć listę. **Przypnij** ustawia wybraną aktywność jako pierwszą do jej zakończenia. Rozwinięty panel zamkniesz krzyżykiem, przyciskiem Wstecz lub przesunięciem nagłówka w górę.
+- **Kapsuła aktywności** pokazuje minutnik, muzykę i dostępne skróty z powiadomień o połączeniach lub nawigacji. Na ekranie szerszym niż 365 dp obok niej mieści się druga aktywność. Przytrzymaj kapsułę, żeby zobaczyć listę. **Przypnij** ustawia wybraną aktywność jako pierwszą do jej zakończenia. Rozwinięty panel zamkniesz strzałką w jego dolnym wierszu, przyciskiem Wstecz lub przesunięciem panelu w górę.
 - **Minutnik** otworzysz z narzędzi albo po przytrzymaniu kapsuły. Wpisz minuty i sekundy lub wybierz szybki start na 1, 5 lub 15 minut. Pauza, wznowienie i dodanie minuty są dostępne także w panelu aktywności. Pauza jest zapisana lokalnie. Odliczanie korzysta z czasu telefonu. Do budzenia o określonej porze użyj systemowego Zegara.
 - **Muzyka** korzysta z sesji Androida. Włącz dostęp do powiadomień i wskaż aplikacje. Gdy dostępnych jest kilka sesji, dotknij przycisku **Wybierz odtwarzacz**. Możesz wrócić do wyboru automatycznego. Przyciski zależą od dostępnych akcji. Pasek jest interaktywny tylko dla utworów ze znaną długością, pozycją i obsługą przewijania.
 - **Powiadomienia** mają widoki Liczba, Stosy i Lista. Liczba i odznaki odnoszą się do aktywnych wpisów. Przeciągnij kartę w lewo lub dotknij trzech kropek. **Ukryj w Luma** zachowuje powiadomienie w Androidzie. **Usuń z telefonu** jest dostępne dla usuwalnych wpisów. Treść pozostaje domyślnie ukryta.
 - **Profile aplikacji** są rozróżniane w wyszukiwarce i bibliotece A–Z. Przy dostępnym profilu służbowym możesz wyświetlić wyniki osobiste, służbowe lub wszystkie. Historia ostatnich uruchomień dotyczy konta osobistego. Po wyłączeniu lub odinstalowaniu aplikacji jej pole na pulpicie pozostaje zarezerwowane.
-- **Narzędzia** pokazują procent jasności okna i głośności multimediów po rozwinięciu suwaka. Po zmianie urządzenia audio Luma odświeża zakres głośności. Latarka ma skrót do ustawień uprawnień, gdy Android odmówi dostępu do aparatu.
+- **Narzędzia** pokazują procent jasności okna i głośności multimediów po rozwinięciu suwaka. Przytrzymaj suwak, aby go rozwinąć. Po zmianie urządzenia audio Luma odświeża zakres głośności. Latarka ma skrót do ustawień uprawnień, gdy Android odmówi dostępu do aparatu.
 - **Tapety** mają osobny wynik dla pulpitu i blokady. Po zapisaniu pary w Luma wybierz jeden ekran lub oba. Jeśli tylko jedna zmiana się nie powiedzie, użyj **Ponów nieudany zapis**. Brakujące zdjęcie wybierz ponownie.
 - **Przywrócenie widżetów** po imporcie lub utracie dostawcy zachowuje miejsce. Dotknij pola **Połącz widżet** i wybierz **Połącz ponownie**. Jeśli rozmiar już nie pasuje, wybierz inny. Anulowanie pozostawia dotychczasowy skrót lub pole. Stare powiązania są zwalniane po udanym zapisie.
 
@@ -38,7 +49,7 @@ Zrzuty pochodzą z testów interfejsu. Telefon pokaże zainstalowane aplikacje i
 
 1. Zainstaluj podpisany testowy APK na Androidzie. Pakiet ma identyfikator `pl.hibanax.luma`. Jeśli instalujesz z pliku, Android może poprosić o zgodę dla aplikacji otwierającej plik.
 2. Wybierz **Otwórz podgląd**. Luma tworzy własny układ z dostępnych aplikacji. Układ One UI pozostaje na miejscu.
-3. Aby używać Luma po naciśnięciu Home, dotknij czarnej kapsuły u góry, następnie **Ustaw Luma jako ekran główny**. Potwierdź wybór w Androidzie. Podczas odliczania lub słuchania muzyki ustawienia otworzysz również przez prawy górny przycisk.
+3. Aby używać Luma po naciśnięciu Home, dotknij czarnej kapsuły u góry, następnie **Ustaw Luma jako ekran główny**. Potwierdź wybór w Androidzie. Podczas odliczania lub słuchania muzyki ustawienia otworzysz również zębatką w narzędziach. Przesuń w dół z prawego górnego rogu.
 4. **Powrót do One UI** jest dostępny przez **Ustawienia Luma → Wróć do One UI**. Można to też zrobić niezależnie od działania launchera. Na Samsungu otwórz **Ustawienia → Aplikacje → Wybierz aplikacje domyślne → Aplikacja ekranu głównego** i wybierz **Ekran startowy One UI**. Nazwy zależą od wersji systemu.
 
 Przed odinstalowaniem lub zmianą klucza podpisującego wykonaj eksport. Android wymaga zgodności podpisów przy aktualizacji. Klucz testowy nie znajduje się w projekcie.
@@ -49,7 +60,7 @@ Przed odinstalowaniem lub zmianą klucza podpisującego wykonaj eksport. Android
 |---|---|
 | Dzisiaj i biblioteka | Przesuń w prawo na pierwszej stronie lub w lewo na ostatniej. |
 | Szukanie | Dotknij **Szukaj** albo przesuń w dół od środka. Wpisz np. „lodz”, aby znaleźć „Łódź”. |
-| Powiadomienia i narzędzia | Przeciągnij w dół poniżej paska systemu po lewej lub prawej. Dostępne są też przyciski w rogach. |
+| Powiadomienia i narzędzia | Przeciągnij w dół poniżej paska systemu po lewej lub prawej. Te same rogi reagują też na dotknięcie i mają nazwy dla TalkBack. |
 | Dostosowanie | Przytrzymaj wolne miejsce, wybierz **Edytuj → Dostosuj**. Duże ikony ukrywają podpisy. Kolor i rozmiar można zmienić niezależnie. Zatwierdź haczykiem lub zamknij krzyżykiem. |
 | Szkło i ruch | Otwórz **Ustawienia Luma → Wygląd i szkło**. |
 | Przenoszenie | Przytrzymaj ikonę i wybierz edycję. Przeciągnij skrót na inny, aby utworzyć folder. Przytrzymaj przy brzegu, żeby przejść na sąsiednią stronę. |
@@ -80,4 +91,4 @@ Wymagane są JDK 21, Android SDK Platform 37.0 i Build Tools 36.0.0. Wskaż SDK 
 
 Na Windows użyj `gradlew.bat`. APK powstaje w `app/build/outputs/apk/debug/app-debug.apk`. Testy zapisują zrzuty w `app/build/screenshots`. W testach 26 wpisów symuluje dopasowane i nierozpoznane aplikacje. Testy używają też symulowanych profili, dostawców widżetów, alertów i odtwarzaczy. Grafiki testowe są oddzielone od 24 kolorowych ikon Luma dołączonych do APK. Test zapisuje też tabelę warstw ikon w `app/build/reports/ikony-testowe.tsv`.
 
-Kod źródłowy korzysta z Kotlin, Jetpack Compose i Android SDK. Układ jest wersjonowany i zapisywany przez `AtomicFile` z dodatkową kopią ostatniego poprawnego stanu. Roboto pochodzi z [Google Fonts](https://github.com/google/fonts/tree/main/ofl/roboto) i jest dołączone na [licencji OFL 1.1](app/src/main/assets/Roboto-OFL.txt). Tapety i znak Luma powstają z własnych kształtów. W pakiecie nie ma ilustracji ani fontów Apple.
+Kod źródłowy korzysta z Kotlin, Jetpack Compose i Android SDK. Układ jest wersjonowany i zapisywany przez `AtomicFile` z dodatkową kopią ostatniego poprawnego stanu. Font Inter 4.1 pochodzi z [projektu Inter](https://github.com/rsms/inter) i jest dołączony na [licencji OFL 1.1](app/src/main/assets/Inter-OFL.txt). Tapety i znak Luma powstają z własnych kształtów. W pakiecie nie ma ilustracji ani fontów Apple.

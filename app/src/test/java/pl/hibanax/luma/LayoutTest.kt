@@ -1,5 +1,7 @@
 package pl.hibanax.luma
 
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import kotlin.random.Random
 import org.junit.Assert.*
 import org.junit.Test
@@ -241,5 +243,25 @@ class LayoutTest {
         assertEquals(Emblem.Mail, copy.profile.look.iconChoices[apps.first()])
         assertEquals(0L, copy.remaining(1000L))
         assertTrue(copy.recent.isEmpty())
+    }
+
+    @Test
+    fun desktopRhythmFollowsR01() {
+        // Fractions of the visible screen measured on R01 (plan, p. 5).
+        val h = 915f
+        val m = homeMetrics(412.dp, h.dp, 0.dp, 0.dp, large = false)
+        fun frac(v: Dp) = v.value / h
+        assertEquals(.093f, frac(m.gridTop), .004f)
+        assertEquals(112f / 966f, frac(m.row), .004f)
+        assertEquals(.801f, frac(m.searchTop), .006f)
+        assertEquals(.036f, frac(m.searchHeight), .003f)
+        assertEquals(.858f, frac(m.dockTop), .006f)
+        assertEquals(.128f, frac(m.dockHeight), .004f)
+        assertEquals(.164f, m.icon.value / 412f, .003f)
+        // System bars move the frame, the icons keep their width.
+        val bars = homeMetrics(412.dp, h.dp, 48.dp, 24.dp, large = false)
+        assertTrue(bars.gridTop >= 58.dp && bars.dockTop + bars.dockHeight <= (h - 24).dp)
+        assertEquals(m.icon.value, bars.icon.value, .5f)
+        assertTrue(bars.searchTop + bars.searchHeight <= bars.dockTop)
     }
 }

@@ -99,7 +99,7 @@ class HomeTest {
     @Test
     fun previewSearchAndAlerts() {
         ui.waitUntil(7500) {
-            ui.onAllNodesWithTag("paper-dusk", true).fetchSemanticsNodes().isNotEmpty()
+            ui.onAllNodesWithTag("paper-pearl", true).fetchSemanticsNodes().isNotEmpty()
         }
         capture("start")
         preview()
@@ -154,7 +154,7 @@ class HomeTest {
         ui.waitForIdle()
         ui.onNodeWithContentDescription("Narzędzia").performClick()
         capture("tools")
-        ui.onNodeWithText("Ustawienia Luma").performClick()
+        ui.onNodeWithContentDescription("Ustawienia Luma").performClick()
         ui.onNodeWithText("Tapety i blokada").performScrollTo().performClick()
         ui.waitUntil(5000) {
             ui.onAllNodesWithTag("lock-ready", useUnmergedTree = true)
@@ -905,7 +905,7 @@ class HomeTest {
             ui.onNodeWithText("3").assertIsDisplayed()
             ui.onNodeWithText("Lista").performClick()
             ui.onAllNodesWithContentDescription("Opcje powiadomienia").assertCountEquals(3)
-            ui.onNodeWithText("Aplikacje i prywatność").performClick()
+            ui.onNodeWithContentDescription("Aplikacje i prywatność").performClick()
             ui.onNodeWithText("Pokaż treść alertów").performClick()
             ui.onNodeWithContentDescription("Zamknij").performClick()
             ui.onNodeWithText("Trening").assertIsDisplayed()
@@ -1107,6 +1107,13 @@ class HomeTest {
         ui.runOnIdle {
             manager.setIsWallpaperSupported(true)
             manager.setIsSetWallpaperAllowed(true)
+            // Different pictures for both targets, so each write can be told apart.
+            val profile = home.state.profile
+            home.save(
+                home.state.update(
+                    profile.copy(pairing = profile.pairing.copy(lock = Paper("tide")))
+                )
+            )
             home.open(Screen.Wallpapers)
         }
         assertTrue(manager.targets.isEmpty())
@@ -1185,7 +1192,7 @@ class HomeTest {
         ui.onNodeWithText("64%").assertIsDisplayed()
         capture("brightness")
         assertEquals(.64f, home.window.attributes.screenBrightness, .01f)
-        ui.onNodeWithText("Używaj jasności telefonu").performClick()
+        ui.onNodeWithContentDescription("Używaj jasności telefonu").performClick()
         ui.runOnIdle {
             assertEquals(-1f, home.window.attributes.screenBrightness, .01f)
             assertEquals(

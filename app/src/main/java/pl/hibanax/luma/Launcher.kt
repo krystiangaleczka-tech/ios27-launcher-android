@@ -90,7 +90,7 @@ fun HomeActivity.Launcher() {
                 LocalBackdrop provides image,
                 LocalDim provides dark,
                 LocalContentColor provides White,
-                LocalTextStyle provides LocalTextStyle.current.copy(fontFamily = roboto),
+                LocalTextStyle provides LocalTextStyle.current.copy(fontFamily = sans),
             ) {
                 if (welcome) Welcome()
                 else {
@@ -118,7 +118,7 @@ fun HomeActivity.Launcher() {
                                 null,
                                 Modifier.fillMaxSize(),
                                 contentScale = ContentScale.FillBounds,
-                                alpha = if (overlay == Screen.Tools) .94f else .62f,
+                                alpha = if (overlay == Screen.Tools || overlay == Screen.ToolDetails) .94f else .62f,
                             )
                         }
                         BackHandler { back() }
@@ -341,21 +341,17 @@ private fun HomeActivity.DesktopPages(pages: List<String>) {
         }
     Box(surface, contentAlignment = Alignment.TopCenter) {
         BoxWithConstraints(
-            Modifier.safeDrawingPadding().fillMaxSize(),
+            Modifier.windowInsetsPadding(
+                    WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)
+                )
+                .fillMaxSize(),
             contentAlignment = Alignment.TopCenter,
         ) {
-            val w = minOf(maxWidth, maxHeight * .59f).coerceAtLeast(minOf(265.dp, maxWidth))
-            val bar = if (maxHeight > 540.dp) 52.dp else 48.dp
-            val dockH = minOf(w * .273f, maxHeight * .145f).coerceAtLeast(50.dp)
-            val bottom = 8.dp
-            val search = 48.dp
-            val icon =
-                minOf(
-                        (maxHeight - bar - dockH - search - bottom) / 6 -
-                            (if (look.large) 3.dp else 20.dp),
-                        w * if (look.large) .191f else .164f,
-                    )
-                    .coerceAtLeast(26.dp)
+            val safeTop = with(density) { WindowInsets.safeDrawing.getTop(this).toDp() }
+            val safeBottom = with(density) { WindowInsets.safeDrawing.getBottom(this).toDp() }
+            val m = homeMetrics(maxWidth, maxHeight, safeTop, safeBottom, look.large)
+            val w = m.width
+            val icon = m.icon
             val gs = minOf(w * .927f, maxWidth)
             val items = state.tiles
             val target = drag?.let { hit(it.point) }
@@ -372,13 +368,16 @@ private fun HomeActivity.DesktopPages(pages: List<String>) {
                 },
             ) { n ->
                 when (n) {
-                    0 -> Today(w, bar)
-                    pages.size + 1 -> Library(w, bar)
+                    0 -> Box(Modifier.fillMaxSize().padding(bottom = safeBottom)) { Today(w, m.gridTop) }
+                    pages.size + 1 ->
+                        Box(Modifier.fillMaxSize().padding(bottom = safeBottom)) {
+                            Library(w, m.gridTop - 6.dp)
+                        }
                     else -> {
                         val key = pages[n - 1]
                         Box(
                             Modifier.fillMaxSize()
-                                .padding(top = bar, bottom = dockH + search + bottom)
+                                .padding(top = m.gridTop, bottom = maxHeight - m.gridBottom)
                                 .combinedClickable(
                                     onClick = { editing = false },
                                     onLongClick = { editing = true },
@@ -431,92 +430,102 @@ private fun HomeActivity.DesktopPages(pages: List<String>) {
                         pages.size + 1 - pager.currentPage - pager.currentPageOffsetFraction,
                     ))
                     .coerceIn(0f, 1f)
-            if (fade > .01f)
-                Column(
-                    Modifier.width(w)
-                        .align(Alignment.BottomCenter)
-                        .padding(bottom = bottom)
-                        .alpha(fade),
-                    horizontalAlignment = Alignment.CenterHorizontally,
+            if (fade > .01f) {
+                // A 48 dp touch target around the small R01 search pill.
+                Box(
+                    Modifier.offset(y = m.searchTop + m.searchHeight / 2 - 24.dp)
+                        .height(48.dp)
+                        .widthIn(min = 88.dp)
+                        .alpha(fade)
+                        .clickable { open(if (editing) Screen.Pages else Screen.Search) },
+                    contentAlignment = Alignment.Center,
                 ) {
-                    Box(
-                        Modifier.height(search).widthIn(min = 88.dp).clickable {
-                            open(if (editing) Screen.Pages else Screen.Search)
-                        },
-                        contentAlignment = Alignment.Center,
+                    Row(
+                        Modifier.height(m.searchHeight)
+                            .widthIn(min = w * .2f)
+                            .glass(CircleShape, .02f, dark = false)
+                            .padding(horizontal = 12.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
                     ) {
-                        Row(
-                            Modifier.glass(CircleShape, .18f)
-                                .padding(horizontal = 13.dp, vertical = 6.dp),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp),
-                        ) {
-                            if (editing || pager.isScrollInProgress) {
-                                repeat(pages.size.coerceAtMost(12)) { i ->
-                                    Box(
-                                        Modifier.size(7.dp)
-                                            .background(
-                                                White.copy(
-                                                    if (pager.currentPage == i + 1) 1f else .4f
-                                                ),
-                                                CircleShape,
-                                            )
-                                    )
-                                }
-                                if (editing) Text("Strony", fontSize = 13.sp)
-                            } else {
-                                Icon(Icons.Rounded.Search, null, Modifier.size(15.dp))
-                                Text("Szukaj", fontSize = 13.sp, fontWeight = FontWeight.Medium)
+                        if (editing || pager.isScrollInProgress) {
+                            repeat(pages.size.coerceAtMost(12)) { i ->
+                                Box(
+                                    Modifier.size(7.dp)
+                                        .background(
+                                            White.copy(
+                                                if (pager.currentPage == i + 1) 1f else .4f
+                                            ),
+                                            CircleShape,
+                                        )
+                                )
                             }
+                            if (editing) Text("Strony", fontSize = 13.sp)
+                        } else {
+                            Icon(
+                                Icons.Rounded.Search,
+                                null,
+                                Modifier.size(14.dp),
+                                tint = White.copy(.86f),
+                            )
+                            Text(
+                                "Szukaj",
+                                color = White.copy(.86f),
+                                fontSize = 13.sp,
+                                style = captionStyle.copy(shadow = null),
+                            )
                         }
                     }
-                    Box(
-                        Modifier.width(w * .942f)
-                            .height(dockH)
-                            .glass(
-                                RoundedCornerShape(39),
-                                strength = .045f,
-                                dark = false,
-                                depth = 6.dp,
-                            )
-                            .combinedClickable(
-                                onClick = { editing = false },
-                                onLongClick = { editing = true },
-                            ),
-                        contentAlignment = Alignment.Center,
+                }
+                Box(
+                    Modifier.offset(y = m.dockTop)
+                        .width(w * .942f)
+                        .height(m.dockHeight)
+                        .alpha(fade)
+                        .glass(RoundedCornerShape(39), strength = .1f, dark = false, depth = 6.dp)
+                        .combinedClickable(
+                            onClick = { editing = false },
+                            onLongClick = { editing = true },
+                        ),
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Row(
+                        Modifier.fillMaxHeight().width(w * .88f).onGloballyPositioned {
+                            dock = it.boundsInRoot()
+                        }
                     ) {
-                        Row(
-                            Modifier.fillMaxHeight().width(w * .88f).onGloballyPositioned {
-                                dock = it.boundsInRoot()
-                            }
-                        ) {
-                            repeat(4) { slot ->
-                                val item = items.find { it.page == DOCK && it.slot == slot }
-                                Box(
-                                    Modifier.weight(1f)
-                                        .fillMaxHeight()
-                                        .alpha(if (drag != null && drag.tile == item) .18f else 1f),
-                                    contentAlignment = Alignment.Center,
-                                ) {
-                                    if (target == Target(DOCK, slot))
-                                        Box(
-                                            Modifier.size(icon)
-                                                .background(
-                                                    White.copy(.36f),
-                                                    RoundedCornerShape(23),
-                                                )
-                                        )
-                                    if (item != null)
-                                        TileView(item, minOf(icon, dockH - 6.dp), w * .22f, dockH)
-                                }
+                        repeat(4) { slot ->
+                            val item = items.find { it.page == DOCK && it.slot == slot }
+                            Box(
+                                Modifier.weight(1f)
+                                    .fillMaxHeight()
+                                    .alpha(if (drag != null && drag.tile == item) .18f else 1f),
+                                contentAlignment = Alignment.Center,
+                            ) {
+                                if (target == Target(DOCK, slot))
+                                    Box(
+                                        Modifier.size(icon)
+                                            .background(White.copy(.36f), RoundedCornerShape(23))
+                                    )
+                                if (item != null)
+                                    TileView(
+                                        item,
+                                        minOf(icon, m.dockHeight - 6.dp),
+                                        w * .22f,
+                                        m.dockHeight,
+                                    )
                             }
                         }
                     }
                 }
-            Header(Modifier.width(w).height(bar), page)
+            }
+            if (editing || rescue)
+                Header(Modifier.offset(y = safeTop).width(w).height(52.dp), page)
+            else Corners(safeTop, (m.gridTop - safeTop).coerceAtMost(48.dp))
             if (loading && entries.isEmpty())
                 CircularProgressIndicator(Modifier.align(Alignment.Center), color = White)
         }
+        if (!rescue) Island(with(density) { frameTop.toDp() })
         if (drag != null)
             Box(
                 Modifier.offset {
@@ -536,6 +545,46 @@ private fun HomeActivity.DesktopPages(pages: List<String>) {
     }
 }
 
+/**
+ * Accessible second path to the panels (plan p. 33). The R01 frame shows no buttons here, so the
+ * targets stay invisible below the status bar and keep their names for TalkBack.
+ */
+@Composable
+private fun HomeActivity.Corners(top: Dp, height: Dp) {
+    if (height < 24.dp) return
+    Box(Modifier.fillMaxWidth()) {
+        Box(
+            Modifier.offset(y = top)
+                .size(64.dp, height)
+                .clickable(role = Role.Button) { open(Screen.Alerts) }
+                .semantics { contentDescription = "Powiadomienia" }
+        )
+        Box(
+            Modifier.align(Alignment.TopEnd)
+                .offset(y = top)
+                .size(64.dp, height)
+                .clickable(role = Role.Button) { open(Screen.Tools) }
+                .semantics { contentDescription = "Narzędzia" }
+        )
+    }
+}
+
+/**
+ * The resting island sits on the front camera, in the status bar row as in R01. Android keeps
+ * touches on the status bar for itself, so the touch area continues below the bar.
+ */
+@Composable
+private fun HomeActivity.Island(safeTop: Dp) {
+    BoxWithConstraints(Modifier.fillMaxSize()) {
+        val frame = islandFrame(safeTop, maxHeight)
+        val main = capsuleWidth()
+        val reach = maxOf(frame.height, safeTop - frame.top + 24.dp)
+        Box(Modifier.offset(x = frame.x - main / 2, y = frame.top)) {
+            Capsule(main, frame.height, reach)
+        }
+    }
+}
+
 @Composable
 private fun HomeActivity.Header(modifier: Modifier, page: String?) {
     Row(
@@ -549,16 +598,54 @@ private fun HomeActivity.Header(modifier: Modifier, page: String?) {
                 editing = false
                 if (page != null) save(state.select(page))
             }
-        } else if (rescue) {
+        } else {
             Pill("Tryb bezpieczny") { open(Screen.Settings) }
             Pill("Wznów") {
                 rescue = false
                 runCatching { host.startListening() }
             }
-        } else {
-            Round(Icons.Rounded.Notifications, "Powiadomienia") { open(Screen.Alerts) }
-            Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { Capsule() }
-            Round(Icons.Rounded.Settings, "Narzędzia") { open(Screen.Tools) }
         }
     }
+}
+
+/** Vertical layout of the home screen in dp, measured from the top of the window. */
+internal data class HomeMetrics(
+    val width: Dp,
+    val gridTop: Dp,
+    val gridBottom: Dp,
+    val searchTop: Dp,
+    val searchHeight: Dp,
+    val dockTop: Dp,
+    val dockHeight: Dp,
+    val icon: Dp,
+) {
+    val row: Dp
+        get() = (gridBottom - gridTop) / 6
+}
+
+/**
+ * Proportions of reference frame R01 (plan v2, p. 4–5): widgets start at 9.3% of the screen
+ * height, six rows end at 78.9%, the search pill starts at 80.1% and the dock covers 85.8–98.6%.
+ * Widths follow the screen width. System bars only push the grid and the dock inwards.
+ */
+internal fun homeMetrics(
+    maxWidth: Dp,
+    maxHeight: Dp,
+    safeTop: Dp,
+    safeBottom: Dp,
+    large: Boolean,
+): HomeMetrics {
+    val h = maxHeight
+    val w = minOf(maxWidth, h * .59f).coerceAtLeast(minOf(265.dp, maxWidth))
+    val gridTop = maxOf(h * .093f, safeTop + 10.dp)
+    val dockHeight = minOf(h * .128f, w * .29f).coerceAtLeast(50.dp)
+    val dockTop = h - maxOf(h * .014f, safeBottom + 4.dp) - dockHeight
+    val searchHeight = (h * .036f).coerceAtLeast(28.dp)
+    val searchTop = dockTop - h * .021f - searchHeight
+    val gridBottom = maxOf(searchTop - h * .012f, gridTop + 156.dp)
+    val row = (gridBottom - gridTop) / 6
+    val icon =
+        minOf(row - if (large) 3.dp else 20.dp, w * if (large) .191f else .164f)
+            .coerceAtLeast(26.dp)
+    return HomeMetrics(w, gridTop, gridBottom, searchTop, searchHeight, dockTop, dockHeight, icon)
 }

@@ -77,7 +77,7 @@ fun HomeActivity.WallpaperSheet() {
             }
         }
         Choices(listOf("Pulpit", "Blokada"), which) { which = it }
-        Choices(listOf("Zmierzch", "Laguna", "Piasek"), papers.indexOf(current.source)) {
+        Choices(listOf("Perła", "Zmierzch", "Laguna", "Piasek"), papers.indexOf(current.source)) {
             update(Paper(papers[it]))
         }
         Option("Zdjęcie z telefonu", "Luma zapisze lokalną kopię", Icons.Rounded.AddCircle) {

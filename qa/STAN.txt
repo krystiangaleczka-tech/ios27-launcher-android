@@ -61,9 +61,9 @@ T15   Regulator szkła
       wynik.
 
 T16   Odbiór wizualny
-      Lokalnie sprawdzono 24 kombinacje na danych testowych, po 20 ikon, dwa liczniki,
-      maski, etykiety, zapis i odtworzenie stylu. Odbiór na prawdziwych telefonach i
-      porównania z wzorcem pozostają w T33.
+      Lokalnie sprawdzono 32 kombinacje na danych testowych (4 tapety), po 20 ikon, dwa
+      liczniki, maski, etykiety, zapis i odtworzenie stylu. Odbiór na prawdziwych
+      telefonach i porównania z wzorcem pozostają w T33.
 
 T17   Własne widżety
       Zaimplementowano zegar, baterię, zdjęcia i kalendarz z formatem XL. Kalendarz
@@ -124,8 +124,8 @@ T36   Pakiet próbny
       Certyfikat jest zgodny z wydaniami 0.1.0 i 0.2.0. Odbiór pozostaje otwarty.
 
 T37   Font i nazewnictwo
-      Projekt używa Roboto z licencją OFL i własnego nazewnictwa. W APK nie ma grafik
-      ani fontów Apple.
+      Projekt używa fontu Inter 4.1 z licencją OFL i własnego nazewnictwa. Inter ma
+      polskie litery i cyfry o równych szerokościach. W APK nie ma grafik ani fontów Apple.
 
 T39   Własna warstwa tapety
       Własne tła zasilają szkło i pipetę. Kod obsługuje wybór zdjęcia i prywatną
@@ -196,6 +196,9 @@ T32   Blokada i prywatność
       urządzeniu.
 
 T33   Porównanie obrazu i ruchu
+      Zrzut pulpitu z testu (412 × 915 dp) porównano z ramką R01 w 10 prostokątach:
+      wyspa, dwa widżety, cztery rzędy ikon, Szukaj, dock i ikona docka. Proporcje
+      pionowe sprawdza też test układu. Panele porównano wzrokowo z R23, R26, R36 i R43.
       Brak porównania na dwóch urządzeniach z tymi samymi danymi i nagraniami gestów.
 
 T34   Płynność i energia

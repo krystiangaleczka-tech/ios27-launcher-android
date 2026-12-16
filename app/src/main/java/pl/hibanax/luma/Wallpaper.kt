@@ -95,6 +95,19 @@ object Pictures {
     private fun silk(key: String): Bitmap {
         val shades =
             when (key) {
+                // Light champagne and silver folds with a slate base, close to the neutral
+                // backgrounds of the reference frames R01 and R37. Own palette and contours.
+                "pearl" ->
+                    listOf(
+                        "6A5444",
+                        "E6D2B6",
+                        "DDD7CF",
+                        "BBAA98",
+                        "857881",
+                        "F3EEE7",
+                        "B2A9AA",
+                        "2E2E45",
+                    )
                 "tide" ->
                     listOf(
                         "062949",

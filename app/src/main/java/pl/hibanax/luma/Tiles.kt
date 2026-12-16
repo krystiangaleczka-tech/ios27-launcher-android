@@ -253,7 +253,9 @@ fun HomeActivity.TileView(tile: Tile, icon: Dp, maxWidth: Dp, maxHeight: Dp) {
             .onGloballyPositioned { bounds = it.boundsInWindow() }
             .then(stack)
             .then(events),
-        contentAlignment = Alignment.Center,
+        // R01: a labelled icon or widget starts at the top of its cell, the spare
+        // height of the row stays under the label.
+        contentAlignment = if (show) Alignment.TopCenter else Alignment.Center,
     ) {
         Column(
             Modifier.graphicsLayer { rotationZ = tilt },

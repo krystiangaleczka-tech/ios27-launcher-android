@@ -1,6 +1,5 @@
 package pl.hibanax.luma
 
-import android.content.Context
 import android.content.pm.*
 import android.graphics.Bitmap
 import android.os.Process
@@ -42,20 +41,6 @@ class HomeTest {
     }
 
     private fun seed() {
-        // Construct the framework records used by LauncherApps on the pinned Robolectric SDK.
-        val record = Class.forName("android.content.pm.LauncherActivityInfoInternal")
-        val info =
-            record.getDeclaredConstructor(
-                ActivityInfo::class.java,
-                Class.forName("android.content.pm.IncrementalStatesInfo"),
-                UserHandle::class.java,
-                Boolean::class.javaPrimitiveType,
-            )
-        val ctor =
-            LauncherActivityInfo::class
-                .java
-                .getDeclaredConstructor(Context::class.java, record)
-                .also { it.isAccessible = true }
         val user = Process.myUserHandle()
         val system = shadowOf(home.catalog.launcher)
         val icons =
@@ -93,7 +78,7 @@ class HomeTest {
                 )
             system.addActivity(
                 user,
-                ctor.newInstance(home, info.newInstance(activity, null, user, false)),
+                launcherRecord(home, activity, user),
             )
         }
         val launcher = home.catalog.launcher
@@ -652,6 +637,7 @@ class HomeTest {
         ui.runOnIdle { assertEquals(updated, home.state) }
         importFile()
         ui.onNodeWithText("Zastąp układ").performClick()
+        ui.waitUntil(7500) { !home.importing }
         ui.runOnIdle {
             assertEquals(before.portable(), home.state)
             assertEquals(home.state, LayoutStore(home.filesDir).load())
@@ -697,5 +683,544 @@ class HomeTest {
         ui.activityRule.scenario.recreate()
         ui.waitUntil(7500) { !home.loading }
         ui.runOnIdle { assertEquals(edited, home.state) }
+    }
+
+    @Test
+    fun timerCanPauseExtendRecreateAndFinishFromControls() {
+        preview()
+        ui.onNodeWithContentDescription("Narzędzia").performClick()
+        ui.onNodeWithContentDescription("Minutnik").performClick()
+        ui.onNodeWithContentDescription("Sekundy").performTextReplacement("20")
+        capture("timer-start")
+        ui.onNodeWithText("Uruchom odliczanie").performClick()
+        ui.onNodeWithTag("capsule").performClick()
+        ui.onNodeWithText("Pauza").performClick()
+        val left = ui.runOnIdle {
+            assertEquals(320000L, home.state.timerDuration)
+            assertEquals(0L, home.state.timer)
+            home.state.pausedMillis
+        }
+        assertTrue(left in 300000L..320000L)
+        ui.onNodeWithText("+1 min").performClick()
+        ui.runOnIdle {
+            assertEquals(left + 60000, home.state.pausedMillis)
+            assertEquals(0L, home.state.portable().pausedMillis)
+        }
+        capture("timer-paused")
+        ui.activityRule.scenario.recreate()
+        ui.waitUntil(7500) { !home.loading }
+        ui.onNodeWithTag("capsule").performClick()
+        ui.onNodeWithText("Wznów").performClick()
+        ui.runOnIdle { assertTrue(home.state.timer > home.time) }
+        ui.onNodeWithText("Zatrzymaj minutnik").performClick()
+        ui.onNodeWithContentDescription("Ustawienia Luma").assertIsDisplayed()
+        assertEquals(0L, home.state.timerDuration)
+    }
+
+    @Test
+    fun capsuleChangesPriorityAndPromotesRemainingActivity() {
+        preview()
+        val m =
+            mockTrack(
+                home,
+                "demo.radio",
+                "Światła miasta",
+                true,
+                android.media.session.PlaybackState.ACTION_PAUSE or
+                    android.media.session.PlaybackState.ACTION_SKIP_TO_NEXT,
+            )
+        val second = mockTrack(home, Emblem.Music.packages.first(), "Druga sesja", false)
+        ui.runOnIdle {
+            Live.publish(emptyList(), listOf(m.track()!!, second.track()!!))
+            home.save(home.state.startTimer(home.time, 300000))
+        }
+        ui.onNodeWithTag("capsule-second").assertIsDisplayed()
+        capture("capsule")
+        ui.onNodeWithTag("capsule").performTouchInput { longClick() }
+        ui.onNodeWithContentDescription("Wstrzymaj").assertIsDisplayed()
+        ui.onNodeWithContentDescription("Następny").assertIsDisplayed()
+        ui.onNodeWithContentDescription("Poprzedni").assertDoesNotExist()
+        ui.onNodeWithContentDescription("Pozycja odtwarzania").assertDoesNotExist()
+        ui.onNodeWithContentDescription("Przypnij • Muzyka").performClick()
+        capture("activities")
+        ui.onNodeWithText("Wybierz odtwarzacz").performScrollTo().performClick()
+        ui.onNodeWithText("Druga sesja").performScrollTo().performClick()
+        ui.runOnIdle { assertEquals(second.sessionToken, Live.selected) }
+        ui.onNodeWithContentDescription("Wstrzymaj").assertDoesNotExist()
+        ui.onNodeWithContentDescription("Odtwórz").assertDoesNotExist()
+        ui.onNodeWithTag("activities-handle").performTouchInput {
+            swipe(center, androidx.compose.ui.geometry.Offset(center.x, -95f), 170)
+        }
+        ui.onNodeWithTag("capsule").assertContentDescriptionContains("Muzyka, Druga sesja")
+        ui.runOnIdle { Live.publish(emptyList(), listOf(m.track()!!)) }
+        ui.onNodeWithTag("capsule-second")
+            .assertContentDescriptionContains("Muzyka, Światła miasta")
+        ui.runOnIdle { home.save(home.state.stopTimer()) }
+        ui.onNodeWithTag("capsule-second").assertDoesNotExist()
+        ui.onNodeWithTag("capsule").assertContentDescriptionContains("Muzyka, Światła miasta")
+        ui.onNodeWithTag("capsule").performTouchInput { longClick() }
+        ui.runOnIdle { Live.clear() }
+        ui.onNodeWithText("Aktywności").assertDoesNotExist()
+        ui.onNodeWithContentDescription("Ustawienia Luma").assertIsDisplayed()
+    }
+
+    @Test
+    fun restoreWidgetFromPlaceholderWithoutChangingLocation() {
+        preview()
+        val info = providerFixture()
+        val widget =
+            Tile.card(Card.Host, page = "extra", slot = 9)
+                .copy(provider = info.provider.flattenToString())
+        ui.runOnIdle {
+            shadowOf(home.widgets).addInstalledProvider(info)
+            shadowOf(home.widgets).setAllowedToBindAppWidgets(false)
+            shadowOf(home.host).setAppWidgetIdToAllocate(131)
+            home.save(
+                home.state.addPage("extra").insert(widget, "extra").replace(widget),
+                fromBackup = true,
+            )
+        }
+        ui.waitUntil(7500) { !home.importing }
+        ui.onNodeWithText("Połącz widżet").performClick()
+        ui.onNodeWithText("Połącz ponownie").assertIsDisplayed()
+        capture("reconnect")
+        ui.onNodeWithText("Połącz ponownie").performClick()
+        ui.runOnIdle {
+            val request = shadowOf(home).nextStartedActivityForResult
+            assertEquals(
+                android.appwidget.AppWidgetManager.ACTION_APPWIDGET_BIND,
+                request.intent.action,
+            )
+            shadowOf(home)
+                .receiveResult(
+                    request.intent,
+                    android.app.Activity.RESULT_CANCELED,
+                    android.content.Intent(),
+                )
+            assertEquals(widget, home.state.tiles.single { it.host })
+        }
+    }
+
+    @Test
+    @Suppress("DEPRECATION")
+    fun homeRoleDenialGrantReturnAndLossKeepSettingsAvailable() {
+        val role = android.app.role.RoleManager.ROLE_HOME
+        val roles = shadowOf(home.getSystemService(android.app.role.RoleManager::class.java))
+        ui.runOnIdle { roles.addAvailableRole(role) }
+        ui.onNodeWithText("Ustaw jako ekran główny").performClick()
+        ui.runOnIdle {
+            val request = shadowOf(home).nextStartedActivityForResult
+            assertNotNull(request)
+            assertEquals("android.app.role.action.REQUEST_ROLE", request.intent.action)
+            shadowOf(home)
+                .receiveResult(
+                    request.intent,
+                    android.app.Activity.RESULT_CANCELED,
+                    android.content.Intent(),
+                )
+            assertFalse(home.isHome)
+        }
+        ui.onNodeWithContentDescription("Ustawienia Luma").performClick()
+        ui.onNodeWithText("Tryb podglądu").assertIsDisplayed()
+        ui.onNodeWithText("Ustaw Luma jako ekran główny").performClick()
+        ui.runOnIdle {
+            val request = shadowOf(home).nextStartedActivityForResult
+            roles.addHeldRole(role)
+            shadowOf(home)
+                .receiveResult(
+                    request.intent,
+                    android.app.Activity.RESULT_OK,
+                    android.content.Intent(),
+                )
+            assertTrue(home.isHome)
+        }
+        ui.onNodeWithText("Wróć do One UI").performClick()
+        ui.runOnIdle {
+            assertEquals(
+                android.provider.Settings.ACTION_HOME_SETTINGS,
+                shadowOf(home).nextStartedActivity.action,
+            )
+            home.prefs.edit().putBoolean("overlay", true).apply()
+            roles.removeHeldRole(role)
+            home.refreshRole()
+            assertFalse(home.isHome)
+            assertFalse(home.prefs.getBoolean("overlay", true))
+        }
+        ui.onNodeWithText("Tryb podglądu").assertIsDisplayed()
+        ui.onNodeWithText("Ustaw Luma jako ekran główny").assertIsDisplayed()
+    }
+
+    @Test
+    fun notificationStylesUseSameLiveGroupsUnderPrivacyChanges() {
+        preview()
+        val pkg = Emblem.Messages.packages.first()
+        val service = ui.runOnIdle {
+            shadowOf(home.getSystemService(android.app.NotificationManager::class.java))
+                .setNotificationListenerAccessGranted(
+                    android.content.ComponentName(home, AlertService::class.java),
+                    true,
+                )
+            home.prefs.edit().putStringSet("sources", setOf(pkg)).apply()
+            home.device.refresh()
+            org.robolectric.Robolectric.buildService(AlertService::class.java)
+                .create()
+                .get()
+                .apply { onListenerConnected() }
+        }
+        try {
+            ui.onNodeWithContentDescription("Powiadomienia").performClick()
+            for (mode in listOf("Lista", "Liczba", "Stosy")) {
+                ui.onNodeWithText(mode).performClick()
+                ui.onNodeWithText("Brak bieżących powiadomień").assertIsDisplayed()
+            }
+            fun add(n: Int, group: String, title: String) {
+                ui.runOnIdle {
+                    val alert =
+                        notice(
+                            home,
+                            n,
+                            pkg,
+                            group,
+                            time = home.time - (3 - n) * 60000L,
+                            title = title,
+                        )
+                    shadowOf(service).addActiveNotification(alert)
+                    service.onNotificationPosted(alert)
+                }
+                ui.waitForIdle()
+            }
+            add(1, "a", "Projekt • termin")
+            ui.onNodeWithText("Liczba").performClick()
+            ui.onNodeWithText("1").assertIsDisplayed()
+            ui.onNodeWithText("Lista").performClick()
+            ui.onNodeWithText("Projekt • termin").assertDoesNotExist()
+            ui.onNodeWithText("Stosy").performClick()
+            ui.onNodeWithText("Wiadomości").assertIsDisplayed()
+            add(2, "a", "Projekt • spotkanie")
+            add(3, "b", "Trening")
+            ui.onNodeWithText("Rozwiń • 2").performClick()
+            ui.onNodeWithText("Zwiń • 2").assertIsDisplayed()
+            ui.onNodeWithText("Trening").assertDoesNotExist()
+            ui.onNodeWithText("Liczba").performClick()
+            ui.onNodeWithText("3").assertIsDisplayed()
+            ui.onNodeWithText("Lista").performClick()
+            ui.onAllNodesWithContentDescription("Opcje powiadomienia").assertCountEquals(3)
+            ui.onNodeWithText("Aplikacje i prywatność").performClick()
+            ui.onNodeWithText("Pokaż treść alertów").performClick()
+            ui.onNodeWithContentDescription("Zamknij").performClick()
+            ui.onNodeWithText("Trening").assertIsDisplayed()
+            ui.onNodeWithText("Stosy").performClick()
+            ui.onNodeWithText("Rozwiń • 2").performClick()
+            capture("alerts")
+            ui.onNodeWithText("Projekt • spotkanie").performTouchInput { swipeLeft() }
+            ui.onNodeWithText("Ukryj w Luma").performClick()
+            ui.onNodeWithText("Zwiń • 2").assertDoesNotExist()
+            ui.onNodeWithText("Projekt • spotkanie").assertDoesNotExist()
+            ui.onNodeWithText("Projekt • termin").assertIsDisplayed()
+            ui.runOnIdle {
+                assertEquals(3, service.activeNotifications.size)
+                assertFalse(File(home.filesDir, "layout.json").readText().contains("Trening"))
+                shadowOf(home.getSystemService(android.app.NotificationManager::class.java))
+                    .setNotificationListenerAccessGranted(
+                        android.content.ComponentName(home, AlertService::class.java),
+                        false,
+                    )
+                home.device.refresh()
+                Live.refresh(home)
+            }
+            ui.onNodeWithText("Trening").assertDoesNotExist()
+            ui.onNodeWithText("Pomiń").performClick()
+            ui.onNodeWithText("Szukaj").assertIsDisplayed()
+        } finally {
+            ui.runOnIdle { service.onDestroy() }
+        }
+    }
+
+    @Test
+    @Config(shadows = [RecordingLauncher::class])
+    fun workProfileRoutesToExactUserAndStopsOnLock() {
+        preview()
+        val user = UserHandle.getUserHandleForUid(1000001)
+        val mgr = shadowOf(home.getSystemService(android.os.UserManager::class.java))
+        val system = shadowOf(home.catalog.launcher) as RecordingLauncher
+        val personal = home.entries.values.first { it.title == "Poczta" }
+        val pkg = personal.pkg
+        val component = personal.info.componentName
+        val record =
+            ActivityInfo().apply {
+                packageName = pkg
+                name = component.className
+                applicationInfo =
+                    ApplicationInfo().also {
+                        it.packageName = pkg
+                        it.uid = 1000001
+                    }
+                nonLocalizedLabel = "Poczta"
+                icon = android.R.drawable.ic_dialog_email
+            }
+        ui.runOnIdle {
+            mgr.addProfile(0, 10, "Praca", 32)
+            mgr.setUserState(
+                user,
+                org.robolectric.shadows.ShadowUserManager.UserState.STATE_RUNNING_UNLOCKED,
+            )
+            mgr.setSerialNumberForUser(user, 17L)
+            shadowOf(home.packageManager)
+                .addDrawableResolution(pkg, record.icon, SampleIcons.make(3, home.resources))
+            system.addActivity(user, launcherRecord(home, record, user))
+            assertTrue(home.catalog.launcher.profiles.contains(user))
+            assertTrue("unlocked", home.catalog.usable(user))
+            home.refresh(true)
+        }
+        ui.waitUntil(7500) { !home.loading }
+        val work = home.entries.values.single { !it.personal }
+        assertEquals("17/${component.flattenToString()}", work.key)
+        assertFalse(work.key in home.state.known)
+        ui.onNodeWithText("Szukaj").performClick()
+        ui.onNode(hasSetTextAction()).performTextInput("poczta")
+        ui.onNodeWithText("Poczta").assertIsDisplayed()
+        ui.onNodeWithText("Poczta • Praca").assertIsDisplayed()
+        capture("work")
+        ui.onNodeWithText("Osobiste").performClick()
+        ui.onNodeWithText("Poczta • Praca").assertDoesNotExist()
+        ui.onNodeWithText("Praca").performClick()
+        ui.onNodeWithText("Poczta").assertDoesNotExist()
+        ui.onNodeWithText("Poczta • Praca").performClick()
+        ui.runOnIdle {
+            assertEquals(listOf(component to user), system.starts)
+            assertFalse(work.key in home.state.recent)
+            home.launchApp(personal.key)
+            assertEquals(component to Process.myUserHandle(), system.starts.last())
+            mgr.setUserState(
+                user,
+                org.robolectric.shadows.ShadowUserManager.UserState.STATE_RUNNING_LOCKED,
+            )
+            home.launchApp(work.key)
+            assertEquals(2, system.starts.size)
+            assertFalse(home.entries.containsKey(work.key))
+        }
+        ui.waitUntil(7500) { !home.loading }
+        ui.onNodeWithText("Szukaj").performClick()
+        ui.onNode(hasSetTextAction()).performTextInput("poczta")
+        ui.onNodeWithText("Poczta").assertIsDisplayed()
+        ui.onNodeWithText("Praca").assertDoesNotExist()
+        ui.onNodeWithText("Poczta • Praca").assertDoesNotExist()
+    }
+
+    @Test
+    @Config(shadows = [RecordingLauncher::class])
+    fun installUpdateDisableAndUninstallKeepOneDesktopSlot() {
+        preview()
+        val user = Process.myUserHandle()
+        val system = shadowOf(home.catalog.launcher) as RecordingLauncher
+        val pkg = "test.katalog"
+        val record =
+            ActivityInfo().apply {
+                packageName = pkg
+                name = "$pkg.Test"
+                applicationInfo = ApplicationInfo().also { it.packageName = pkg }
+                nonLocalizedLabel = "Plan"
+                icon = android.R.drawable.ic_menu_gallery
+            }
+        val info = launcherRecord(home, record, user)
+        fun reload(update: () -> Unit) {
+            ui.runOnIdle {
+                update()
+                home.refresh(true)
+            }
+            ui.waitUntil(7500) { !home.loading }
+        }
+        reload {
+            home.save(home.state.copy(autoAdd = true))
+            shadowOf(home.packageManager)
+                .addDrawableResolution(pkg, record.icon, SampleIcons.make(1, home.resources))
+            system.addActivity(user, info)
+        }
+        val app = home.entries.values.single { it.pkg == pkg }
+        val slot = home.state.tiles.single { app.key in it.apps }
+        reload {
+            record.nonLocalizedLabel = "Nowy plan"
+            shadowOf(home.packageManager)
+                .addDrawableResolution(pkg, record.icon, SampleIcons.make(6, home.resources))
+        }
+        val updated = home.entries.getValue(app.key)
+        assertEquals("Nowy plan", updated.title)
+        assertFalse(updated.icon.sameAs(app.icon))
+        reload { record.applicationInfo.enabled = false }
+        assertFalse(app.key in home.entries)
+        reload {
+            record.applicationInfo.enabled = true
+            record.applicationInfo.flags = ApplicationInfo.FLAG_SUSPENDED
+        }
+        assertFalse(app.key in home.entries)
+        reload { record.applicationInfo.flags = 0 }
+        assertTrue(app.key in home.entries)
+        reload { system.hidden += info.componentName to user }
+        assertFalse(app.key in home.entries)
+        assertTrue(slot in home.state.tiles)
+        reload { system.hidden.clear() }
+        assertEquals(slot, home.state.tiles.single { app.key in it.apps })
+    }
+
+    @Test
+    @Config(qualifiers = "pl-rPL-w320dp-h720dp-xhdpi")
+    fun narrowCapsuleKeepsOneActionAndShowsTheRestOnHold() {
+        preview()
+        val track =
+            mockTrack(
+                home,
+                "demo.radio",
+                "Długi tytuł zawierający polskie litery • Światło na horyzoncie",
+                true,
+                android.media.session.PlaybackState.ACTION_SEEK_TO,
+            )
+        ui.runOnIdle {
+            Live.publish(emptyList(), listOf(track.track()!!))
+            home.save(
+                home.state
+                    .update(home.state.profile.copy(look = Look(still = true)))
+                    .startTimer(home.time, 90000)
+            )
+        }
+        ui.onNodeWithTag("capsule-second").assertDoesNotExist()
+        ui.onNodeWithTag("capsule").performTouchInput { longClick() }
+        ui.onNodeWithContentDescription("Przypnij • Muzyka").performScrollTo().performClick()
+        ui.onNodeWithContentDescription("Pozycja odtwarzania").performScrollTo().assertIsDisplayed()
+        ui.onNodeWithContentDescription("Zamknij").performClick()
+        ui.onNodeWithTag("capsule-second").assertDoesNotExist()
+        ui.onNodeWithTag("capsule")
+            .assertContentDescriptionContains("Muzyka, Długi tytuł", substring = true)
+        ui.onNodeWithTag("capsule").performClick()
+        ui.onNodeWithText("Multimedia").assertIsDisplayed()
+        ui.onNodeWithContentDescription("Pozycja odtwarzania").assertExists()
+    }
+
+    @Test
+    @Config(shadows = [OneFailedWallpaper::class])
+    fun systemWallpapersRetryOnlyTheUnsuccessfulTarget() {
+        preview()
+        val manager =
+            shadowOf(home.getSystemService(android.app.WallpaperManager::class.java))
+                as OneFailedWallpaper
+        val main = android.app.WallpaperManager.FLAG_SYSTEM
+        val lock = android.app.WallpaperManager.FLAG_LOCK
+        ui.runOnIdle {
+            manager.setIsWallpaperSupported(true)
+            manager.setIsSetWallpaperAllowed(true)
+            home.open(Screen.Wallpapers)
+        }
+        assertTrue(manager.targets.isEmpty())
+        ui.onNodeWithText("Ustaw obie tapety").performScrollTo().performClick()
+        ui.waitUntil(12000) { !home.wallpaperBusy && home.wallpaperResults.size == 2 }
+        ui.onNodeWithText("Pulpit — zapisano").performScrollTo().assertIsDisplayed()
+        ui.onNodeWithText("Blokada — błąd zapisu").performScrollTo().assertIsDisplayed()
+        ui.onNodeWithText("Ponów nieudany zapis").performScrollTo()
+        capture("wallpaper-retry")
+        val first = requireNotNull(manager.getBitmap(main))
+        assertNotNull(first)
+        assertNull(manager.getBitmap(lock))
+        ui.onNodeWithText("Ponów nieudany zapis").performClick()
+        ui.waitUntil(12000) {
+            !home.wallpaperBusy && home.wallpaperResults[lock] == WallpaperResult.Saved
+        }
+        ui.onNodeWithText("Blokada — zapisano").performScrollTo().assertIsDisplayed()
+        assertEquals(listOf(main, lock, lock), manager.targets)
+        assertSame(first, manager.getBitmap(main))
+        assertFalse(first.sameAs(requireNotNull(manager.getBitmap(lock))))
+        ui.onNodeWithText("Ponów nieudany zapis").assertDoesNotExist()
+        ui.runOnIdle {
+            manager.setIsSetWallpaperAllowed(false)
+            assertEquals(WallpaperResult.NotAllowed, home.writeWallpaper(Paper(), main, 24, 48))
+            manager.setIsSetWallpaperAllowed(true)
+            assertEquals(
+                WallpaperResult.Missing,
+                home.writeWallpaper(Paper("a".repeat(64)), lock, 24, 48),
+            )
+            assertEquals(listOf(main, lock, lock), manager.targets)
+        }
+    }
+
+    @Test
+    fun levelsAdjustOnlyTheWindowAndCurrentMusicRange() {
+        preview()
+        val manager = home.getSystemService(android.media.AudioManager::class.java)
+        val audio = shadowOf(manager)
+        val stream = android.media.AudioManager.STREAM_MUSIC
+        ui.runOnIdle {
+            audio.setStreamMinVolume(2)
+            audio.setStreamMaxVolume(12)
+            audio.setStreamVolume(7)
+            home.device.readAudio(true)
+            home.open(Screen.ToolDetails, Tool.Sound.name)
+        }
+        ui.onNodeWithText("50%").assertIsDisplayed()
+        fun adjust(label: String, value: Float) {
+            ui.onNodeWithContentDescription(label, true).performSemanticsAction(
+                androidx.compose.ui.semantics.SemanticsActions.SetProgress
+            ) {
+                it(value)
+            }
+        }
+        adjust("Poziom głośności", 0f)
+        assertEquals(2, manager.getStreamVolume(stream))
+        adjust("Poziom głośności", .8f)
+        assertEquals(10, manager.getStreamVolume(stream))
+        val wired =
+            org.robolectric.shadows.AudioDeviceInfoBuilder.newBuilder()
+                .setType(android.media.AudioDeviceInfo.TYPE_WIRED_HEADPHONES)
+                .build()
+        ui.runOnIdle { audio.addOutputDevice(wired, true) }
+        ui.onNodeWithText("Podłączono słuchawki").assertIsDisplayed()
+        ui.runOnIdle {
+            audio.removeOutputDevice(wired, true)
+            home.back()
+            home.open(Screen.ToolDetails, Tool.Bright.name)
+        }
+        val system =
+            android.provider.Settings.System.getString(
+                home.contentResolver,
+                android.provider.Settings.System.SCREEN_BRIGHTNESS,
+            )
+        adjust("Poziom jasności", .64f)
+        ui.onNodeWithText("64%").assertIsDisplayed()
+        capture("brightness")
+        assertEquals(.64f, home.window.attributes.screenBrightness, .01f)
+        ui.onNodeWithText("Używaj jasności telefonu").performClick()
+        ui.runOnIdle {
+            assertEquals(-1f, home.window.attributes.screenBrightness, .01f)
+            assertEquals(
+                system,
+                android.provider.Settings.System.getString(
+                    home.contentResolver,
+                    android.provider.Settings.System.SCREEN_BRIGHTNESS,
+                ),
+            )
+            assertEquals("Multimedia", home.device.output)
+        }
+    }
+
+    @Test
+    fun networkShortcutsOpenAndroidAndKeepToolsAvailable() {
+        preview()
+        ui.onNodeWithContentDescription("Narzędzia").performClick()
+        val options =
+            listOf(
+                "Wi-Fi" to android.provider.Settings.Panel.ACTION_WIFI,
+                "Bluetooth" to android.provider.Settings.ACTION_BLUETOOTH_SETTINGS,
+                "Dane mobilne" to android.provider.Settings.ACTION_DATA_ROAMING_SETTINGS,
+                "Tryb samolotowy" to android.provider.Settings.ACTION_AIRPLANE_MODE_SETTINGS,
+            )
+        for ((label, action) in options) {
+            ui.onNodeWithContentDescription(label, useUnmergedTree = true).performTouchInput {
+                click(center)
+            }
+            ui.runOnIdle {
+                assertEquals(action, shadowOf(home).nextStartedActivity.action)
+                assertEquals(Screen.Tools, home.layer?.screen)
+                home.device.refresh()
+            }
+        }
+        ui.onNodeWithContentDescription("Zamknij").performClick()
+        ui.onNodeWithText("Szukaj").assertIsDisplayed()
     }
 }

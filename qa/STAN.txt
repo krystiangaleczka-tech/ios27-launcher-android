@@ -1,19 +1,29 @@
-Luma 0.2.0 (2)   /   Stan 42 zadań z planu v2
+Luma 0.3.0 (3)   /   Stan 42 zadań z planu v2
 
-Wykonane w wersji testowej  21     W toku  14     Próby do rozpoczęcia  7
+Wykonane w wersji testowej  29     W toku  6     Próby do rozpoczęcia  7
 
-Ocena według opisów zadań na stronach 39–42 planu, kodu, plików wydania i wyników
-testów lokalnych. Wykonane oznacza, że opisany rezultat jest dostępny w wersji
-testowej i można go sprawdzić w kodzie, testach lub gotowych plikach. W toku obejmuje
-także funkcje czekające na wymagane sprawdzenie w systemie. Statusy dotyczą
-poszczególnych zadań. Nie przeprowadzono odbioru na urządzeniach ani oceny zgodności
-1:1.
+Ocena według opisów zadań ze stron 39–42 planu, kodu i testów lokalnych.
+„Wykonane w wersji testowej” oznacza, że rezultat można sprawdzić w aplikacji,
+kodzie lub plikach wydania. Próby integracji systemowych przeprowadzono w symulacji.
+Od wersji 0.2.0 doszły T05, T06, T18, T21, T25, T26, T31 i T42. Odbiór na fizycznych
+urządzeniach i pomiary zgodności z iOS pozostają otwarte.
 
-WYKONANE W WERSJI TESTOWEJ (21)
+WYKONANE W WERSJI TESTOWEJ (29)
 
 T04   Powtarzalny pomiar
       Skrypt porównawczy z maską wykazał 0 różnic na 1 417 280 pikselach przy
       porównaniu tego samego obrazu.
+
+T05   Start i wyjście
+      W symulacji sprawdzono odmowę, przyznanie i utratę roli Home, przejście
+      do ustawień ekranu głównego oraz dostępność ustawień po powrocie.
+      Wybór One UI na Samsungu wymaga oddzielnej próby.
+
+T06   Katalog profili
+      Test dwóch kopii Poczty zweryfikował komponent i użytkownika przekazane
+      do LauncherApps, brak służbowej historii i odcięcie po zablokowaniu profilu.
+      Przetestowano instalację, zmianę nazwy i ikony, wyłączenie, zawieszenie,
+      usunięcie oraz ponowną instalację w symulowanym katalogu.
 
 T07   Trwała siatka i dock
       Siatka oblicza pozycje z dostępnej przestrzeni. Testy rozdzielają dock od
@@ -59,10 +69,22 @@ T17   Własne widżety
       Zaimplementowano zegar, baterię, zdjęcia i kalendarz z formatem XL. Kalendarz
       pokazuje daty. Nie pobiera wydarzeń.
 
+T18   Host dostawców
+      Sprawdzono anulowanie zgody i konfiguracji, obcy identyfikator w wyniku,
+      błąd wiązania, zniknięcie dostawcy i ponowne połączenie. Symulowany host
+      rejestruje zwalniane identyfikatory. Skrót lub miejsce pozostają na pulpicie.
+      Zgodność z widżetami producentów trzeba sprawdzić na urządzeniu.
+
 T19   Stosy i Dzisiaj
       Edytor łączy zgodne karty po przytrzymaniu i pozwala zmieniać kolejność, wybrać
       kartę lub wyjąć ją ze stosu. Przetestowano osobne stosy w widoku Dzisiaj i na
       pulpicie, zapis indeksu, wyodrębnienie zdjęcia i anulowanie zmian.
+
+T21   Centrum sterowania
+      W symulacji sprawdzono skróty do Wi-Fi, Bluetooth, danych i trybu
+      samolotowego, powrót do jasności systemowej, zakres głośności, wykrycie
+      słuchawek oraz latarkę przy dostępnej i niedostępnej kamerze. Zgodność
+      ze sprzętem i gestami Samsunga wymaga T24.
 
 T22   Edytor narzędzi
       Test przeciągnął kafelek, zmienił jego rozmiar i grupę. Po ponownym otwarciu
@@ -72,6 +94,18 @@ T23   Profile i czas
       Profil zmienia strony, tapetę i paletę. Test objął wygaśnięcie profilu.
       Wyciszeniem zarządza Android.
 
+T25   Dostęp do alertów
+      Testy usługi oraz interfejsu objęły wybór źródeł, trzy widoki przy 0, 1 i 3
+      wpisach, prywatność, grupy, aktualizacje, wpis stały, ukrycie lokalne,
+      usuwanie i cofnięcie zgody. Użyto powiadomień testowych bez prywatnych danych.
+      Próby z rzeczywistymi dostawcami pozostają w T28.
+
+T26   Sesje i priorytety
+      Dwa odtwarzacze, zmiana źródła, równoczesny minutnik, przypięcie,
+      zakończenie sesji i brakujące akcje przetestowano na Androidzie 17
+      w Robolectric. Sprawdzono również brak okładki i pozycji, mały ekran,
+      pauzę po odtworzeniu aktywności oraz zwijanie panelu gestem.
+
 T29   Pary i kadrowanie
       Dostępny jest podgląd pary teł, zapis kadru i komunikat o brakującym zdjęciu.
       Zmiana systemowa to oddzielne polecenie sprawdzane w T31.
@@ -80,9 +114,14 @@ T30   Podgląd zegara
       Edytor podglądu pozwala zmieniać krój i wysokość cyfr, skróty i widoczność
       baterii. Zawiera informację o granicach podglądu.
 
+T31   Integracja systemowa
+      Testowe API Androida otrzymało dwa różne tła. Po błędzie blokady ponowiono
+      tylko jej zapis. Sprawdzono odmowę systemu i brak zdjęcia. Zegar blokady,
+      media i alerty pozostają w gestii Androida. One UI wymaga osobnej próby.
+
 T36   Pakiet próbny
-      Przygotowano podpisany APK 0.2.0 (2), instrukcję powrotu, opis integracji i
-      raport prób. Pakiet służy do testów. Odbiór wydania jest otwarty.
+      Podpisany testowy APK 0.3.0 (3), instrukcja powrotu, opis integracji i raport.
+      Certyfikat jest zgodny z wydaniami 0.1.0 i 0.2.0. Odbiór pozostaje otwarty.
 
 T37   Font i nazewnictwo
       Projekt używa Roboto z licencją OFL i własnego nazewnictwa. W APK nie ma grafik
@@ -101,53 +140,32 @@ T41   Ikony monochromatyczne
       monochromatyczną, 9 otrzymuje zamiennik. Na telefonie listę dla zainstalowanych
       aplikacji pokaże „Raport ikon”.
 
+T42   Kopia i eksport układu
+      Sprawdzono eksport i import przez symulowany wybór dokumentu, potwierdzenie,
+      anulowanie, błąd zapisu, profile, foldery, stosy, ikony i pozycje widżetów.
+      Identyfikatory są odrzucane przy imporcie. Nowe połączenie zachowało miejsce
+      w Dzisiaj. Przeniesienie między fizycznymi telefonami wymaga sprawdzenia.
 
-W TOKU LUB DO WERYFIKACJI (14)
+
+W TOKU LUB DO WERYFIKACJI (6)
 
 T01   Wersja, model i język
       Przyjęto wzorzec z planu. Brakuje danych o kompilacji i ustawieniach fizycznego
       iPhone’a.
 
-T05   Start i wyjście
-      Działa podgląd. Trzeba sprawdzić nadanie i utratę roli Home oraz powrót do One
-      UI na telefonie.
-
-T06   Katalog profili
-      Katalog i obsługa zmian pakietów są w kodzie. Brakuje prób z rzeczywistymi
-      profilami, instalacjami i aktualizacjami.
-
 T08   Ruch między stronami
       Test cofniętego gestu i ponownego wywołania Home na działającym pulpicie
       przeszedł. Powrót z prawdziwej aplikacji wymaga sprawdzenia na One UI.
-
-T18   Host dostawców
-      Jest obsługa wyboru, wiązania i konfiguracji. Trzeba sprawdzić anulowanie,
-      usunięcie dostawcy i zwalnianie identyfikatorów.
 
 T20   Konflikty dotyku
       Sprawdzono szybkie przesunięcia na zegarze, kalendarzu i baterii, zmianę
       rozmiaru do 4 × 4 i odtworzenie aktywności. Nadal potrzebne są zakończenie
       całego procesu i próby z zewnętrznymi dostawcami.
 
-T21   Centrum sterowania
-      Panel i grupy są dostępne. Do sprawdzenia latarka, audio, regulacja jasności i
-      powrót z ustawień łączności na telefonie.
-
-T25   Dostęp do alertów
-      Można pominąć uprawnienie i wybrać źródła. Trzeba sprawdzić prawdziwe alerty,
-      usuwanie i cofnięcie zgody.
-
-T26   Sesje i priorytety
-      Są wspólne dane minutnika i muzyki. Brakuje prób równoczesnych źródeł i
-      brakujących akcji.
-
 T27   Wyspa poza pulpitem
-      Opcjonalna nakładka pokazuje skrót. Do sprawdzenia obrót, blokada, utrata
-      procesu oraz ograniczenia systemu.
-
-T31   Integracja systemowa
-      Kod przekazuje tapetę do Androida. Potrzebna próba zapisu na oba ekrany w One
-      UI.
+      W symulacji dodatkowe okno znika po powrocie na pulpit, obrocie do poziomu,
+      blokadzie, cofnięciu zgody i długim dotknięciu. PiP, zastrzeżone okna,
+      utrata procesu oraz ograniczenia One UI i Androida 17 wymagają urządzenia.
 
 T35   Dostępność i odzyskanie
       Testy objęły powiększenie, nazwy dostępności i odzyskanie pliku. Zostają
@@ -156,11 +174,6 @@ T35   Dostępność i odzyskanie
 T38   Strefy gestów One UI
       Wyznaczono strefy w aplikacji i sprawdzono trzy gesty lokalnie. Brakuje pomiarów
       na krawędziach One UI.
-
-T42   Kopia i eksport układu
-      Test eksportu i importu obsłużył symulowany wybór dokumentu, anulowanie,
-      potwierdzenie i odczyt pliku. Kopia pomija identyfikatory widżetów. Przywracanie
-      u rzeczywistych dostawców wymaga drugiego urządzenia.
 
 
 PRÓBY DO ROZPOCZĘCIA (7)

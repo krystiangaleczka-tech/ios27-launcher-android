@@ -1,7 +1,6 @@
 package pl.hibanax.luma
 
 import android.content.Intent
-import android.net.Uri
 import android.provider.Settings
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.*
@@ -23,6 +22,7 @@ import androidx.compose.ui.layout.*
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.*
 import androidx.compose.ui.unit.*
+import androidx.core.net.toUri
 import kotlin.math.*
 import kotlinx.coroutines.launch
 
@@ -79,7 +79,7 @@ fun HomeActivity.SettingsSheet() {
                     launch(
                         Intent(
                             Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                            Uri.parse("package:$packageName"),
+                            "package:$packageName".toUri(),
                         )
                     )
                 else -> device.setOverlay(true)
@@ -89,7 +89,7 @@ fun HomeActivity.SettingsSheet() {
             launch(
                 Intent(
                     Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
-                    Uri.parse("package:$packageName"),
+                    "package:$packageName".toUri(),
                 )
             )
         }
@@ -104,7 +104,7 @@ fun HomeActivity.SettingsSheet() {
             )
         }
         Option("Raport ikon", "Warstwy monochromatyczne i zamienniki") { open(Screen.Icons) }
-        Note("Luma 0.2.0  •  kompilacja 2")
+        Note("Luma 0.3.0  •  kompilacja 3")
     }
 }
 
@@ -116,11 +116,15 @@ fun HomeActivity.ConfirmImport() {
             "Strony: ${imported.pages.size}   •   Profile: ${imported.profiles.size}\nPonowne powiązanie: ${imported.tiles.count { it.host }} widżetów."
         )
         Note("Zmiana zastąpi bieżące strony i ustawienia. Uprawnienia i zgody nie są importowane.")
-        Pill("Zastąp układ", Modifier.fillMaxWidth(), true) {
-            save(imported, true)
-            desktop()
+        if (importing) {
+            LinearProgressIndicator(Modifier.fillMaxWidth())
+            Note("Trwa zapisywanie układu…")
+        } else {
+            Pill("Zastąp układ", Modifier.fillMaxWidth(), true) {
+                save(imported, fromBackup = true)
+            }
+            Pill("Anuluj", Modifier.fillMaxWidth(), onClick = ::back)
         }
-        Pill("Anuluj", Modifier.fillMaxWidth(), onClick = ::back)
     }
 }
 

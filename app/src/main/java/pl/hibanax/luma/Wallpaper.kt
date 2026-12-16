@@ -3,16 +3,20 @@ package pl.hibanax.luma
 import android.content.Context
 import android.graphics.*
 import android.net.Uri
+import androidx.core.graphics.createBitmap
+import androidx.core.graphics.get
+import androidx.core.graphics.scale
+import androidx.core.graphics.toColorInt
 import java.io.File
 import java.security.MessageDigest
 import kotlin.math.*
 
 class Backdrop(val image: Bitmap, val frosted: Bitmap, val source: String) {
     fun sample(x: Float, y: Float) =
-        image.getPixel(
+        image[
             (image.width * x).toInt().coerceIn(0, image.width - 1),
             (image.height * y).toInt().coerceIn(0, image.height - 1),
-        )
+        ]
 }
 
 object Pictures {
@@ -69,7 +73,7 @@ object Pictures {
         val w = max(1, (width * factor).roundToInt())
         val h = max(1, (height * factor).roundToInt())
         val scale = max(w.toFloat() / src.width, h.toFloat() / src.height) * p.zoom
-        val image = Bitmap.createBitmap(w, h, Bitmap.Config.ARGB_8888)
+        val image = createBitmap(w, h)
         Canvas(image).apply {
             translate((w - src.width * scale) * p.x, (h - src.height * scale) * p.y)
             scale(scale, scale)
@@ -77,10 +81,10 @@ object Pictures {
         }
         // A small, prefiltered texture can be sampled by all glass surfaces without capturing the
         // screen.
-        val small = Bitmap.createScaledBitmap(image, max(1, w / 6), max(1, h / 6), true)
-        val frosted = Bitmap.createScaledBitmap(small, max(2, w / 30), max(2, h / 30), true)
+        val small = image.scale(max(1, w / 6), max(1, h / 6), true)
+        val frosted = small.scale(max(2, w / 30), max(2, h / 30), true)
         return Backdrop(
-            if (p.blur) Bitmap.createScaledBitmap(frosted, w, h, true) else image,
+            if (p.blur) frosted.scale(w, h, true) else image,
             frosted,
             p.source,
         )
@@ -124,8 +128,8 @@ object Pictures {
                         "472856",
                         "101329",
                     )
-            }.map { Color.parseColor("#$it") }
-        val bitmap = Bitmap.createBitmap(1260, 2730, Bitmap.Config.ARGB_8888)
+            }.map { "#$it".toColorInt() }
+        val bitmap = createBitmap(1260, 2730)
         val paint = Paint(Paint.ANTI_ALIAS_FLAG or Paint.DITHER_FLAG)
         Canvas(bitmap).apply {
             scale(1.26f, 1.26f)
@@ -201,5 +205,37 @@ object Pictures {
             drawRect(0f, 0f, 1000f, 2200f, paint)
         }
         return bitmap
+    }
+}
+
+internal enum class WallpaperResult(val label: String) {
+    Saved("zapisano"),
+    NotAllowed("zmiana zablokowana przez system"),
+    Missing("wybierz zdjęcie ponownie"),
+    Failed("błąd zapisu"),
+}
+
+internal fun Context.writeWallpaper(
+    paper: Paper,
+    target: Int,
+    width: Int,
+    height: Int,
+): WallpaperResult {
+    val manager = getSystemService(android.app.WallpaperManager::class.java)
+    return try {
+        when {
+            !manager.isWallpaperSupported || !manager.isSetWallpaperAllowed ->
+                WallpaperResult.NotAllowed
+            !Pictures.exists(this, paper.source) -> WallpaperResult.Missing
+            else -> {
+                val image = Pictures.render(this, paper, width, height).image
+                if (manager.setBitmap(image, null, false, target) > 0) WallpaperResult.Saved
+                else WallpaperResult.Failed
+            }
+        }
+    } catch (_: SecurityException) {
+        WallpaperResult.NotAllowed
+    } catch (_: Exception) {
+        WallpaperResult.Failed
     }
 }

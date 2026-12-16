@@ -1,10 +1,8 @@
 package pl.hibanax.luma
 
-import android.content.Intent
+import android.media.session.MediaController
 import android.media.session.PlaybackState
-import android.provider.AlarmClock
-import android.provider.Settings
-import androidx.compose.animation.core.*
+import android.os.SystemClock
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.*
@@ -18,12 +16,10 @@ import androidx.compose.ui.*
 import androidx.compose.ui.draw.*
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.layout.*
-import androidx.compose.ui.platform.*
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.*
 import androidx.compose.ui.text.style.*
 import androidx.compose.ui.unit.*
-import kotlinx.coroutines.launch
 
 private fun HomeActivity.noMusic() =
     when {
@@ -34,23 +30,35 @@ private fun HomeActivity.noMusic() =
     }
 
 @Composable
+internal fun Cover(track: Playing?, size: Dp) {
+    val modifier = Modifier.size(size).clip(RoundedCornerShape(22))
+    if (track?.art != null && !track.art.isRecycled)
+        Image(track.art.asImageBitmap(), null, modifier, contentScale = ContentScale.Crop)
+    else
+        Box(
+            modifier.background(
+                Brush.linearGradient(
+                    listOf(Color(0xfffc8c68), Color(0xffed3e70), Color(0xff9f4494))
+                )
+            ),
+            contentAlignment = Alignment.Center,
+        ) {
+            ToolMark(Tool.Music, size * .63f, White)
+        }
+}
+
+@Composable
 fun HomeActivity.MediaTile() {
     val music = Live.music
     Column(
-        Modifier.fillMaxSize().padding(9.dp),
+        Modifier.fillMaxSize().padding(7.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center,
     ) {
-        if (music?.art != null)
-            Image(
-                music.art.asImageBitmap(),
-                null,
-                Modifier.size(42.dp).clip(RoundedCornerShape(9.dp)),
-            )
-        else ToolMark(Tool.Music, 28.dp, White.copy(.65f))
+        if (music != null) Cover(music, 38.dp) else ToolMark(Tool.Music, 28.dp, White.copy(.65f))
         Text(
             music?.title ?: noMusic(),
-            Modifier.padding(top = 6.dp),
+            Modifier.padding(top = 5.dp),
             maxLines = 1,
             fontSize = 13.sp,
             fontWeight = FontWeight.Bold,
@@ -60,26 +68,40 @@ fun HomeActivity.MediaTile() {
     }
 }
 
+internal fun HomeActivity.musicAction(m: Playing, action: (Playing) -> Unit) {
+    // Buttons may outlive their source for a frame when Android revokes access.
+    if (!Live.granted(this)) {
+        Live.refresh(this)
+        device.listener = false
+        return
+    }
+    val current = Live.music?.takeIf { it.token == m.token } ?: return
+    runCatching { action(current) }
+        .onFailure {
+            message("Sesja jest już niedostępna")
+            Live.refresh(this)
+        }
+}
+
 @Composable
-private fun Transport(m: Playing) {
-    val controls = m.controller.transportControls
+private fun HomeActivity.Transport(m: Playing) {
+    val previous = PlaybackState.ACTION_SKIP_TO_PREVIOUS
+    val next = PlaybackState.ACTION_SKIP_TO_NEXT
+    if (!m.canToggle && !m.supports(previous) && !m.supports(next)) return
+    fun skip(action: Long, send: MediaController.TransportControls.() -> Unit) {
+        musicAction(m) { if (it.supports(action)) it.controller.transportControls.send() }
+    }
     Row(
         Modifier.fillMaxWidth(),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.Center,
     ) {
-        fun attempt(action: () -> Unit) {
-            runCatching { action() }.onFailure { Live.service?.read() }
-        }
-        if (m.supports(PlaybackState.ACTION_SKIP_TO_PREVIOUS))
-            IconButton({ attempt { controls.skipToPrevious() } }) {
+        if (m.supports(previous))
+            IconButton({ skip(previous) { skipToPrevious() } }) {
                 Icon(Icons.AutoMirrored.Rounded.KeyboardArrowLeft, "Poprzedni")
             }
-        if (
-            m.supports(PlaybackState.ACTION_PLAY_PAUSE) ||
-                m.supports(if (m.playing) PlaybackState.ACTION_PAUSE else PlaybackState.ACTION_PLAY)
-        )
-            IconButton({ attempt { m.playPause() } }) {
+        if (m.canToggle)
+            IconButton({ musicAction(m) { if (it.playing == m.playing) it.playPause() } }) {
                 if (m.playing)
                     Row(
                         Modifier.semantics { contentDescription = "Wstrzymaj" },
@@ -94,185 +116,151 @@ private fun Transport(m: Playing) {
                     }
                 else Icon(Icons.Rounded.PlayArrow, "Odtwórz")
             }
-        if (m.supports(PlaybackState.ACTION_SKIP_TO_NEXT))
-            IconButton({ attempt { controls.skipToNext() } }) {
+        if (m.supports(next))
+            IconButton({ skip(next) { skipToNext() } }) {
                 Icon(Icons.AutoMirrored.Rounded.KeyboardArrowRight, "Następny")
             }
     }
 }
 
 @Composable
-fun HomeActivity.Player() {
+private fun HomeActivity.TrackProgress(m: Playing) {
+    // Observe the launcher's existing clock. Android timestamps use elapsedRealtime.
+    val progress = remember(m, time) { m.progress(SystemClock.elapsedRealtime()) } ?: return
+    var drag by remember(m.token, m.title, m.duration) { mutableStateOf<Float?>(null) }
+    val fraction = drag ?: (progress.toFloat() / m.duration).coerceIn(0f, 1f)
+    val color = LocalContentColor.current
+    if (m.supports(PlaybackState.ACTION_SEEK_TO)) {
+        Slider(
+            fraction,
+            { drag = it },
+            Modifier.fillMaxWidth().semantics { contentDescription = "Pozycja odtwarzania" },
+            onValueChangeFinished = {
+                val part = drag
+                drag = null
+                if (part != null)
+                    musicAction(m) { live ->
+                        if (
+                            live.supports(PlaybackState.ACTION_SEEK_TO) &&
+                                live.title == m.title &&
+                                live.duration == m.duration
+                        )
+                            live.controller.transportControls.seekTo(
+                                (part.toDouble() * m.duration).toLong()
+                            )
+                    }
+            },
+            colors =
+                SliderDefaults.colors(
+                    thumbColor = color,
+                    activeTrackColor = color,
+                    inactiveTrackColor = color.copy(.22f),
+                ),
+        )
+    } else {
+        Box(
+            Modifier.fillMaxWidth()
+                .padding(vertical = 10.dp)
+                .height(5.dp)
+                .clip(CircleShape)
+                .background(color.copy(.22f))
+        ) {
+            Box(Modifier.fillMaxHeight().fillMaxWidth(fraction).background(color))
+        }
+    }
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+        Text(
+            trackTime(if (drag == null) progress else (fraction * m.duration).toLong()),
+            style = figures,
+            color = color.copy(.72f),
+            fontSize = 13.sp,
+        )
+        Text(trackTime(m.duration), style = figures, color = color.copy(.72f), fontSize = 13.sp)
+    }
+}
+
+internal fun HomeActivity.sourceName(pkg: String) =
+    entries.values.firstOrNull { it.personal && it.pkg == pkg }?.name ?: pkg
+
+@Composable
+fun HomeActivity.Player(compact: Boolean = false) {
     val music = Live.music
     if (music == null) {
         Option(noMusic(), "Zarządzaj dostępem i aplikacjami") { open(Screen.Sources) }
-    } else {
-        Column(
-            Modifier.fillMaxWidth().padding(6.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-        ) {
-            music.art?.let {
-                Image(
-                    it.asImageBitmap(),
-                    "Okładka",
-                    Modifier.fillMaxWidth().aspectRatio(1f).clip(RoundedCornerShape(25.dp)),
-                    contentScale = ContentScale.Crop,
-                )
-            }
-            Text(
-                music.title,
-                Modifier.padding(top = 14.dp),
-                fontSize = 22.sp,
-                fontWeight = FontWeight.Bold,
-                maxLines = 2,
-            )
-            music.artist?.let { Note(it) }
-            Transport(music)
-            val action = music.controller.sessionActivity
-            if (action != null)
-                Pill("Otwórz odtwarzacz") {
-                    runCatching { action.send() }.onFailure { message("Sesja wygasła") }
-                }
-        }
+        return
     }
-}
-
-@Composable
-fun HomeActivity.Capsule() {
-    val timer = state.timer > time
-    val music = Live.music
-    val charging = device.charging && device.chargingUntil > time
-    val event =
-        Live.alerts.firstOrNull { it.tap != null && it.category in listOf("call", "navigation") }
-    val active = timer || music != null || charging || event != null
-    val size = LocalDisplay.current.width / LocalDensity.current.density
-    val width by
-        animateDpAsState(
-            (size * if (active) .49f else .317f).dp,
-            animationSpec =
-                if (look.still) snap() else spring(stiffness = 650f, dampingRatio = .86f),
-            label = "Kapsuła",
-        )
-    Row(
-        Modifier.height(48.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(5.dp),
+    Column(
+        Modifier.fillMaxWidth().padding(if (compact) 0.dp else 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp),
     ) {
-        Box(
-            Modifier.widthIn(max = width)
-                .weight(1f, fill = false)
-                .width(width)
-                .height(48.dp)
-                .combinedClickable(
-                    onClick = {
-                        when {
-                            timer -> open(Screen.Timer)
-                            music?.controller?.sessionActivity != null ->
-                                runCatching { music.controller.sessionActivity?.send() }
-                                    .onFailure { open(Screen.Island) }
-                            event != null -> runCatching { event.tap?.send() }
-                            active -> open(Screen.Island)
-                            else -> open(Screen.Settings)
-                        }
-                    },
-                    onLongClick = { open(Screen.Island) },
-                )
-                .semantics { contentDescription = if (active) "Aktywności" else "Ustawienia Luma" },
-            contentAlignment = Alignment.Center,
+        if (!compact && music.art != null)
+            Image(
+                music.art.asImageBitmap(),
+                "Okładka",
+                Modifier.fillMaxWidth(.8f).aspectRatio(1f).clip(RoundedCornerShape(25.dp)),
+                contentScale = ContentScale.Crop,
+            )
+        Row(
+            Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(14.dp),
+            verticalAlignment = Alignment.CenterVertically,
         ) {
-            Row(
-                Modifier.fillMaxWidth()
-                    .height(35.dp)
-                    .clip(CircleShape)
-                    .background(Color.Black)
-                    .padding(horizontal = 13.dp),
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.SpaceBetween,
+            if (compact || music.art == null) Cover(music, 58.dp)
+            Column(Modifier.weight(1f)) {
+                Text(
+                    music.title,
+                    fontSize = if (compact) 18.sp else 22.sp,
+                    fontWeight = FontWeight.Bold,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                )
+                val details =
+                    listOfNotNull(music.artist, sourceName(music.source)).joinToString(" • ")
+                Text(
+                    details,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                    color = LocalContentColor.current.copy(.72f),
+                    fontSize = 14.sp,
+                )
+                if (music.buffering) Text("Buforowanie…", fontSize = 12.sp)
+            }
+        }
+        TrackProgress(music)
+        Transport(music)
+        if (music.open != null)
+            Pill("Otwórz odtwarzacz", Modifier.fillMaxWidth()) {
+                musicAction(music) { it.open?.send() }
+            }
+        if (Live.tracks.size > 1 || Live.selected != null) {
+            var choosing by remember { mutableStateOf(false) }
+            Option(
+                "Wybierz odtwarzacz",
+                if (Live.selected == null) "Automatycznie" else sourceName(music.source),
             ) {
-                when {
-                    timer -> {
-                        ToolMark(Tool.Timer, 21.dp, Color(0xffffb145))
-                        Text(
-                            countdown(state.timer, time),
-                            color = Color(0xffffb145),
-                            style = figures,
-                            fontWeight = FontWeight.Bold,
-                        )
+                choosing = !choosing
+            }
+            if (choosing) {
+                Option(
+                    "Automatycznie",
+                    "Pierwszeństwo ma trwające odtwarzanie",
+                    icon = Icons.Rounded.Check.takeIf { Live.selected == null },
+                ) {
+                    Live.select(null)
+                    choosing = false
+                }
+                Live.tracks.forEach { track ->
+                    Option(
+                        sourceName(track.source),
+                        track.title,
+                        icon = Icons.Rounded.Check.takeIf { Live.selected == track.token },
+                    ) {
+                        Live.select(track.token)
+                        choosing = false
                     }
-                    music != null -> {
-                        ToolMark(Tool.Music, 19.dp, Sky)
-                        Text(
-                            music.title,
-                            Modifier.padding(start = 10.dp),
-                            maxLines = 1,
-                            fontSize = 13.sp,
-                            overflow = TextOverflow.Ellipsis,
-                        )
-                    }
-                    event != null ->
-                        Text(
-                            if (event.category == "call") "Połączenie" else "Nawigacja",
-                            fontSize = 14.sp,
-                        )
-                    charging ->
-                        Text(
-                            "Ładowanie  ${device.battery}%",
-                            fontSize = 14.sp,
-                            color = Color(0xff77e49e),
-                        )
                 }
             }
-        }
-        if (timer && music != null && size > 365f)
-            Box(
-                Modifier.size(39.dp).clip(CircleShape).background(Color.Black).clickable {
-                    open(Screen.ToolDetails, Tool.Music.name)
-                },
-                contentAlignment = Alignment.Center,
-            ) {
-                ToolMark(Tool.Music, 18.dp, Sky)
-            }
-    }
-}
-
-@Composable
-fun HomeActivity.Activities(p: Layer) {
-    var minutes by remember { mutableStateOf("5") }
-    val timer = state.timer > time
-    val music = Live.music
-    Sheet(
-        if (p.screen == Screen.Island) "Aktywności" else "Minutnik",
-        top = p.screen == Screen.Island,
-    ) {
-        if (timer) {
-            Text(
-                countdown(state.timer, time),
-                style = figures,
-                fontSize = 46.sp,
-                fontWeight = FontWeight.SemiBold,
-            )
-            Pill("Zatrzymaj minutnik", Modifier.fillMaxWidth()) {
-                save(state.copy(timer = 0))
-                back()
-            }
-        } else {
-            Note(
-                "Minutnik Luma odlicza na pulpicie. Do alarmu przy zablokowanym telefonie użyj aplikacji Zegar."
-            )
-            Input(minutes, "Minuty", search = false) { minutes = it.filter(Char::isDigit).take(3) }
-            Pill("Uruchom odliczanie", Modifier.fillMaxWidth(), true) {
-                val duration = minutes.toLongOrNull() ?: 0L
-                if (duration > 0) {
-                    save(state.copy(timer = System.currentTimeMillis() + duration * 60000))
-                    desktop()
-                } else message("Wpisz czas w minutach")
-            }
-        }
-        Option("Otwórz Zegar") { launch(Intent(AlarmClock.ACTION_SHOW_ALARMS)) }
-        if (p.screen == Screen.Island) {
-            if (music != null) Player()
-            Option("Powiadomienia i multimedia") { open(Screen.Alerts) }
-            Option("Ustawienia Luma") { open(Screen.Settings) }
         }
     }
 }

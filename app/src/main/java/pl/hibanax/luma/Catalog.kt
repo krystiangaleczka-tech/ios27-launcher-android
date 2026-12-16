@@ -14,6 +14,7 @@ import android.os.Build
 import android.os.Process
 import android.os.UserHandle
 import android.os.UserManager
+import androidx.core.graphics.createBitmap
 import java.text.Collator
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -26,6 +27,7 @@ data class Entry(
     val symbol: Bitmap,
     val nativeSymbol: Boolean,
     val shortcuts: List<ShortcutInfo>,
+    val profileName: String = "Praca",
 ) {
     val pkg
         get() = info.componentName.packageName
@@ -34,7 +36,7 @@ data class Entry(
         get() = info.user == Process.myUserHandle()
 
     val name
-        get() = if (personal) title else "$title • Praca"
+        get() = if (personal) title else "$title • $profileName"
 
     val search = title.indexKey()
     val category
@@ -77,8 +79,17 @@ class Catalog(private val context: Context) {
             .getOrDefault(false)
         val entries =
             launcher.profiles.filter(::usable).flatMap { user ->
-                val serial = users.getSerialNumberForUser(user)
+                val serial = runCatching { users.getSerialNumberForUser(user) }.getOrDefault(-1L)
                 if (serial < 0) return@flatMap emptyList()
+                // Hidden profiles are excluded by Android because Luma does not request
+                // ACCESS_HIDDEN_PROFILES. Also reject an explicitly identified private profile.
+                val type =
+                    if (Build.VERSION.SDK_INT >= 35 && user != Process.myUserHandle())
+                        runCatching { launcher.getLauncherUserInfo(user)?.userType }.getOrNull()
+                    else null
+                if (type == UserManager.USER_TYPE_PROFILE_PRIVATE) return@flatMap emptyList()
+                val profileName =
+                    if (type == UserManager.USER_TYPE_PROFILE_CLONE) "Kopia" else "Praca"
                 val shortcuts =
                     if (shortcutsAllowed)
                         runCatching {
@@ -103,7 +114,11 @@ class Catalog(private val context: Context) {
                     .orEmpty()
                     .mapNotNull { info ->
                         if (
-                            info.componentName.packageName == context.packageName ||
+                            info.user != user ||
+                                !info.applicationInfo.enabled ||
+                                info.applicationInfo.flags and ApplicationInfo.FLAG_SUSPENDED !=
+                                    0 ||
+                                info.componentName.packageName == context.packageName ||
                                 Thread.currentThread().isInterrupted
                         )
                             return@mapNotNull null
@@ -131,6 +146,7 @@ class Catalog(private val context: Context) {
                                         it.activity == null || it.activity == info.componentName
                                     }
                                     .sortedBy { it.rank },
+                                profileName,
                             )
                         }
                             .getOrNull()
@@ -146,7 +162,7 @@ class Catalog(private val context: Context) {
 private const val RES = 128
 
 private fun renderIcon(drawable: Drawable, layer: Boolean = false): Bitmap {
-    val out = Bitmap.createBitmap(RES, RES, Bitmap.Config.ARGB_8888)
+    val out = createBitmap(RES, RES)
     val canvas = Canvas(out)
     fun draw(d: Drawable, extra: Int) {
         val old = d.copyBounds()

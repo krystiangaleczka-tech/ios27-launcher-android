@@ -145,21 +145,30 @@ fun HomeActivity.Category(name: String) {
 fun HomeActivity.Search(all: Boolean) {
     var input by remember { mutableStateOf("") }
     val q = input.indexKey()
+    val profiles =
+        remember(entries) {
+            entries.values.filterNot { it.personal }.map { it.profileName }.distinct()
+        }
+    var scope by remember(profiles) { mutableIntStateOf(0) }
+    val filtered =
+        remember(entries, scope) {
+            entries.filterValues { scope == 0 || it.personal == (scope == 1) }
+        }
     val results =
-        remember(q, entries, all, state.recent) {
-            val apps = entries.values.filter { q in it.search }
+        remember(q, filtered, all, state.recent) {
+            val apps = filtered.values.filter { q in it.search }
             when {
                 all -> apps
                 q.isEmpty() ->
-                    (state.recent.mapNotNull { entries[it] } + apps).distinctBy { it.key }.take(8)
+                    (state.recent.mapNotNull { filtered[it] } + apps).distinctBy { it.key }.take(8)
                 else -> apps.sortedByDescending { it.search.startsWith(q) }
             }
         }
     val shortcuts =
-        remember(entries, q) {
+        remember(filtered, q) {
             if (q.isEmpty()) emptyList()
             else
-                entries.values
+                filtered.values
                     .flatMap { app ->
                         app.shortcuts
                             .filter { q in it.shortLabel.toString().indexKey() }
@@ -186,6 +195,13 @@ fun HomeActivity.Search(all: Boolean) {
             }
             Round(Icons.Rounded.Close, "Zamknij", ::back)
         }
+        if (profiles.isNotEmpty())
+            Choices(
+                listOf("Wszystkie", "Osobiste", profiles.singleOrNull() ?: "Inne profile"),
+                scope,
+            ) {
+                scope = it
+            }
         Text(
             when {
                 results.isEmpty() && shortcuts.isEmpty() -> "Brak wyników"

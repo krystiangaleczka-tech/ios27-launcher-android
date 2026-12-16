@@ -17,8 +17,7 @@
     <application android:allowBackup="false" android:dataExtractionRules="@xml/backup_rules" android:label="Luma" android:icon="@drawable/luma"
         android:theme="@style/Theme.Luma" android:supportsRtl="true">
         <activity android:name=".HomeActivity" android:launchMode="singleTask"
-            android:exported="true" android:windowSoftInputMode="adjustResize"
-            android:stateNotNeeded="true">
+            android:exported="true" android:windowSoftInputMode="adjustResize">
             <intent-filter>
                 <action android:name="android.intent.action.MAIN"/>
                 <category android:name="android.intent.category.HOME"/>

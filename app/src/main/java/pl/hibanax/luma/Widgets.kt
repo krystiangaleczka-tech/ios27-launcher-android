@@ -24,6 +24,22 @@ import java.time.format.DateTimeFormatter
 import kotlin.math.*
 import kotlinx.coroutines.*
 
+internal fun AppWidgetProviderInfo.safeName(pm: android.content.pm.PackageManager): String =
+    runCatching { loadLabel(pm) }.getOrNull()?.takeIf { it.isNotBlank() } ?: provider.packageName
+
+internal fun HomeActivity.widgetProviders(): List<AppWidgetProviderInfo> = runCatching {
+    widgets.installedProviders
+}
+    .getOrNull()
+    .orEmpty()
+    .filter {
+        runCatching {
+                it.profile == android.os.Process.myUserHandle() &&
+                    it.widgetFeatures and AppWidgetProviderInfo.WIDGET_FEATURE_HIDE_FROM_PICKER == 0
+            }
+            .getOrDefault(false)
+    }
+
 @Composable
 fun HomeActivity.WidgetContent(tile: Tile, provider: AppWidgetProviderInfo?) {
     val now = Instant.ofEpochMilli(time).atZone(ZoneId.systemDefault())
@@ -209,26 +225,38 @@ fun HomeActivity.WidgetContent(tile: Tile, provider: AppWidgetProviderInfo?) {
                 if (provider != null && !editing) {
                     val id = requireNotNull(tile.widgetId)
                     val sizes = listOf(android.util.SizeF(maxWidth.value, maxHeight.value))
-                    key(id) {
-                        AndroidView(
-                            factory = {
-                                host.createView(it, id, provider).apply { setPadding(0, 0, 0, 0) }
+                    key(id, provider.provider) {
+                        AndroidView<android.view.View>(
+                            factory = { context ->
+                                runCatching {
+                                    host.createView(context, id, provider).apply {
+                                        setPadding(0, 0, 0, 0)
+                                    }
+                                }
+                                    .getOrElse {
+                                        android.widget.TextView(context).apply {
+                                            setText(R.string.reconnect_widget)
+                                            setTextColor(color.toArgb())
+                                            gravity = android.view.Gravity.CENTER
+                                            setOnClickListener { open(Screen.Gallery, tile.id) }
+                                        }
+                                    }
                             },
                             modifier = Modifier.fillMaxSize(),
                             update = {
-                                if (it.tag != sizes) {
+                                if (it is AppWidgetHostView && it.tag != sizes) {
                                     runCatching {
                                         it.updateAppWidgetSize(android.os.Bundle(), sizes)
+                                        it.tag = sizes
                                     }
-                                    it.tag = sizes
                                 }
                             },
                         )
                     }
                 } else
                     Text(
-                        if (provider != null) provider.loadLabel(packageManager)
-                        else "Wybierz widżet",
+                        if (provider != null) provider.safeName(packageManager)
+                        else "Połącz widżet",
                         color = color,
                         modifier = Modifier.padding(10.dp),
                         textAlign = TextAlign.Center,
@@ -314,21 +342,31 @@ fun HomeActivity.WidgetGallery(p: Layer) {
     val old = state.tiles.find { it.id == p.key }
     val where = old?.page ?: p.key.takeIf { it == TODAY || it in state.pages } ?: state.current
     val providers =
-        remember(entries) {
-            runCatching {
-                    widgets.installedProviders
-                        .filter {
-                            it.profile == android.os.Process.myUserHandle() &&
-                                it.widgetFeatures and
-                                    AppWidgetProviderInfo.WIDGET_FEATURE_HIDE_FROM_PICKER == 0
-                        }
-                        .sortedBy { it.loadLabel(packageManager) }
-                }
-                .getOrDefault(emptyList())
+        remember(entries, widgetRevision) {
+            widgetProviders().sortedBy { it.safeName(packageManager) }
         }
     if (p.screen == Screen.Gallery) {
         val app = if (old?.isApp == true) entries[old.apps.first()] else null
         Sheet("Widżety") {
+            if (old?.host == true && boundProvider(old) == null) {
+                val match = providers.find { it.provider.flattenToString() == old.provider }
+                Section("Połącz widżet")
+                if (match == null) {
+                    Note("Dostawca jest niedostępny. Zainstaluj aplikację lub wybierz inny widżet.")
+                } else if (old.w to old.h in formats(Card.Host, match)) {
+                    Option(
+                        "Połącz ponownie",
+                        "${match.safeName(packageManager)} • ${old.w} × ${old.h}",
+                    ) {
+                        bind(old, match)
+                    }
+                } else {
+                    Option("Wybierz nowy rozmiar", match.safeName(packageManager)) {
+                        open(Screen.WidgetSize, old.id, old.provider!!)
+                    }
+                }
+                Note("Anulowanie zachowa miejsce na widżet.")
+            }
             Input(query, "Znajdź widżet") { query = it }
             if (app == null)
                 Card.entries
@@ -341,11 +379,11 @@ fun HomeActivity.WidgetGallery(p: Layer) {
             Section("Z aplikacji")
             val choices = providers.filter {
                 (app == null || it.provider.packageName == app.pkg) &&
-                    query.indexKey() in it.loadLabel(packageManager).indexKey()
+                    query.indexKey() in it.safeName(packageManager).indexKey()
             }
             if (choices.isEmpty()) Note("Brak pasujących dostawców")
             for (provider in choices) {
-                Option(provider.loadLabel(packageManager), provider.provider.packageName) {
+                Option(provider.safeName(packageManager), provider.provider.packageName) {
                     open(Screen.WidgetSize, p.key, provider.provider.flattenToString())
                 }
             }
@@ -357,11 +395,8 @@ fun HomeActivity.WidgetGallery(p: Layer) {
         val same =
             old != null &&
                 old.card == type &&
-                (type != Card.Host ||
-                    old.provider == p.extra &&
-                        old.widgetId != null &&
-                        widgets.getAppWidgetInfo(old.widgetId) != null)
-        Sheet(info?.loadLabel(packageManager) ?: type.title) {
+                (type != Card.Host || old.provider == p.extra && boundProvider(old) != null)
+        Sheet(info?.safeName(packageManager) ?: type.title) {
             Note(
                 if (where == TODAY) "Miejsce • Dzisiaj"
                 else "Strona ${state.pages.indexOf(where)+1}"

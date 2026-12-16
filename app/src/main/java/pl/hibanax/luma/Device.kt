@@ -7,23 +7,35 @@ import android.media.*
 import android.os.*
 import android.provider.Settings
 import androidx.compose.runtime.*
+import androidx.core.content.edit
 import kotlin.math.roundToInt
 
 class Device(private val home: HomeActivity) {
     private val camera = home.getSystemService(CameraManager::class.java)
     private val audio = home.getSystemService(AudioManager::class.java)
     val flashSupported = home.packageManager.hasSystemFeature(PackageManager.FEATURE_CAMERA_FLASH)
-    private val rear by lazy {
-        runCatching {
-                camera.cameraIdList.firstOrNull {
-                    val info = camera.getCameraCharacteristics(it)
-                    info.get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true &&
-                        info.get(CameraCharacteristics.LENS_FACING) ==
-                            CameraCharacteristics.LENS_FACING_BACK
+    private var knownRear: String? = null
+    private val rear: String?
+        get() =
+            knownRear
+                ?: runCatching {
+                    camera.cameraIdList.firstOrNull {
+                        val info = camera.getCameraCharacteristics(it)
+                        info.get(CameraCharacteristics.FLASH_INFO_AVAILABLE) == true &&
+                            info.get(CameraCharacteristics.LENS_FACING) ==
+                                CameraCharacteristics.LENS_FACING_BACK
+                    }
                 }
-            }
-            .getOrNull()
-    }
+                    .getOrNull()
+                    ?.also { knownRear = it }
+
+    private val routeChanges =
+        object : AudioDeviceCallback() {
+            override fun onAudioDevicesAdded(addedDevices: Array<AudioDeviceInfo>) = readAudio(true)
+
+            override fun onAudioDevicesRemoved(removedDevices: Array<AudioDeviceInfo>) =
+                readAudio(true)
+        }
     var torch by mutableStateOf<Boolean?>(null)
     var battery by mutableIntStateOf(-1)
     var charging by mutableStateOf(false)
@@ -62,19 +74,24 @@ class Device(private val home: HomeActivity) {
 
     fun start() {
         home.registerReceiver(power, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        runCatching {
+            audio.registerAudioDeviceCallback(routeChanges, Handler(Looper.getMainLooper()))
+        }
         if (flashSupported)
             runCatching { camera.registerTorchCallback(callback, Handler(Looper.getMainLooper())) }
     }
 
     fun stop() {
         home.unregisterReceiver(power)
+        runCatching { audio.unregisterAudioDeviceCallback(routeChanges) }
         if (flashSupported) runCatching { camera.unregisterTorchCallback(callback) }
     }
 
     fun refresh() {
         listener = Live.granted(home)
         overlayAllowed = Settings.canDrawOverlays(home)
-        if (!overlayAllowed || !home.isHome || !listener) setOverlay(false)
+        overlayOn = home.prefs.getBoolean("overlay", false)
+        if (overlayOn && (!overlayAllowed || !home.isHome || !listener)) setOverlay(false)
         brightness =
             home.window.attributes.screenBrightness.takeIf { it >= 0f }
                 ?: (Settings.System.getInt(
@@ -83,12 +100,12 @@ class Device(private val home: HomeActivity) {
                         128,
                     ) / 255f)
                     .coerceIn(.02f, 1f)
-        readAudio()
+        readAudio(true)
     }
 
     fun setOverlay(on: Boolean) {
         overlayOn = on
-        home.prefs.edit().putBoolean("overlay", on).apply()
+        home.prefs.edit { putBoolean("overlay", on) }
         Live.refresh(home)
     }
 
@@ -100,40 +117,48 @@ class Device(private val home: HomeActivity) {
             .onFailure { home.message("Aparat jest zajęty lub niedostępny") }
     }
 
-    fun readAudio() {
-        val max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
-        fixed = audio.isVolumeFixed || max <= 0
-        if (!fixed)
-            volume =
-                (audio.getStreamVolume(AudioManager.STREAM_MUSIC) / max.toFloat()).coerceIn(0f, 1f)
+    fun readAudio(checkRoute: Boolean = false) {
+        runCatching {
+            val stream = AudioManager.STREAM_MUSIC
+            val min = audio.getStreamMinVolume(stream)
+            val max = audio.getStreamMaxVolume(stream)
+            fixed = audio.isVolumeFixed || max <= min
+            if (!fixed)
+                volume =
+                    ((audio.getStreamVolume(stream) - min) / (max - min).toFloat()).coerceIn(0f, 1f)
+        }
+            .onFailure { fixed = true }
+        if (!checkRoute) return
+        val available = runCatching {
+            audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS).map { it.type }.toSet()
+        }
+            .getOrDefault(emptySet())
         output =
             when {
-                audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS).any {
-                    it.type in
-                        listOf(
-                            AudioDeviceInfo.TYPE_BLUETOOTH_A2DP,
-                            AudioDeviceInfo.TYPE_BLE_HEADSET,
-                        )
-                } -> "Dostępne audio Bluetooth"
-                audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS).any {
-                    it.type in
-                        listOf(
-                            AudioDeviceInfo.TYPE_WIRED_HEADSET,
-                            AudioDeviceInfo.TYPE_WIRED_HEADPHONES,
-                            AudioDeviceInfo.TYPE_USB_HEADSET,
-                        )
-                } -> "Podłączono słuchawki"
+                AudioDeviceInfo.TYPE_BLUETOOTH_A2DP in available ||
+                    AudioDeviceInfo.TYPE_BLE_HEADSET in available -> "Dostępne audio Bluetooth"
+                AudioDeviceInfo.TYPE_WIRED_HEADSET in available ||
+                    AudioDeviceInfo.TYPE_WIRED_HEADPHONES in available ||
+                    AudioDeviceInfo.TYPE_USB_HEADSET in available -> "Podłączono słuchawki"
                 else -> "Multimedia"
             }
     }
 
     fun sound(value: Float) {
-        if (!fixed)
-            runCatching {
-                val max = audio.getStreamMaxVolume(AudioManager.STREAM_MUSIC)
-                audio.setStreamVolume(AudioManager.STREAM_MUSIC, (max * value).roundToInt(), 0)
-                readAudio()
-            }
+        if (fixed || !value.isFinite()) return
+        runCatching {
+            val stream = AudioManager.STREAM_MUSIC
+            val min = audio.getStreamMinVolume(stream)
+            val max = audio.getStreamMaxVolume(stream)
+            if (max > min && !audio.isVolumeFixed)
+                audio.setStreamVolume(
+                    stream,
+                    min + ((max - min) * value.coerceIn(0f, 1f)).roundToInt(),
+                    0,
+                )
+        }
+            .onFailure { home.message("Zmień głośność w ustawieniach Androida") }
+        readAudio()
     }
 
     fun light(value: Float) {

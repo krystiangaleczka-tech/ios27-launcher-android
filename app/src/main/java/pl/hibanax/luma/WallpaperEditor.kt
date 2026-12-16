@@ -116,9 +116,43 @@ fun HomeActivity.WallpaperSheet() {
             Note("Do Androida trafi samo tło. Zmiana zastąpi poprzednią tapetę wybranego ekranu.")
             val home = WallpaperManager.FLAG_SYSTEM
             val keyguard = WallpaperManager.FLAG_LOCK
-            Option("Ustaw na ekranie głównym") { applyWallpaper(listOf(home)) }
-            Option("Ustaw na blokadzie") { applyWallpaper(listOf(keyguard)) }
-            Option("Ustaw obie tapety") { applyWallpaper(listOf(home, keyguard)) }
+            if (wallpaperBusy) {
+                LinearProgressIndicator(Modifier.fillMaxWidth())
+                Note("Ustawianie tapety…")
+            } else {
+                Option("Ustaw na ekranie głównym") { applyWallpaper(listOf(home)) }
+                Option("Ustaw na blokadzie") { applyWallpaper(listOf(keyguard)) }
+                Option("Ustaw obie tapety") { applyWallpaper(listOf(home, keyguard)) }
+            }
+            if (wallpaperResults.isNotEmpty()) {
+                Section("Wynik zapisu")
+                for ((flag, result) in wallpaperResults) {
+                    val name = if (flag == home) "Pulpit" else "Blokada"
+                    Row(
+                        Modifier.fillMaxWidth().padding(horizontal = 5.dp),
+                        verticalAlignment = Alignment.CenterVertically,
+                        horizontalArrangement = Arrangement.spacedBy(9.dp),
+                    ) {
+                        val ok = result == WallpaperResult.Saved
+                        Icon(
+                            if (ok) Icons.Rounded.Check else Icons.Rounded.Info,
+                            null,
+                            tint = if (ok) Color(0xff219966) else Coral,
+                        )
+                        Text("$name — ${result.label}", fontSize = 15.sp)
+                    }
+                }
+                val failed =
+                    wallpaperResults
+                        .filterValues {
+                            it == WallpaperResult.Failed || it == WallpaperResult.NotAllowed
+                        }
+                        .keys
+                if (!wallpaperBusy && failed.isNotEmpty())
+                    Pill("Ponów nieudany zapis", Modifier.fillMaxWidth()) {
+                        applyWallpaper(failed.toList())
+                    }
+            }
         }
         Option("Ustawienia ekranu blokady") { launch(Intent(Settings.ACTION_SECURITY_SETTINGS)) }
     }

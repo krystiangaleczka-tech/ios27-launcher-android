@@ -27,6 +27,7 @@ class LayoutStore(dir: File) {
     var recovered = false
         private set
 
+    @Volatile
     var unreadable = false
         private set
 
@@ -48,17 +49,27 @@ class LayoutStore(dir: File) {
             }
             .get()
 
-    fun save(layout: Layout, replaceCorrupt: Boolean = false, onFailure: () -> Unit) {
+    private fun persist(layout: Layout) {
+        val bytes = json.encodeToString(layout.verified()).encodeToByteArray()
+        require(bytes.size <= MAX_LAYOUT)
+        lastGood?.let { previous.writeBytes(it) }
+        current.writeBytes(bytes)
+        lastGood = bytes
+    }
+
+    fun save(
+        layout: Layout,
+        replaceCorrupt: Boolean = false,
+        onSaved: () -> Unit = {},
+        onFailure: () -> Unit,
+    ) {
         if (unreadable && !replaceCorrupt) return
-        if (replaceCorrupt) unreadable = false
         writer.execute {
-            runCatching {
-                val bytes = json.encodeToString(layout.verified()).encodeToByteArray()
-                require(bytes.size <= MAX_LAYOUT)
-                lastGood?.let { previous.writeBytes(it) }
-                current.writeBytes(bytes)
-                lastGood = bytes
-            }
+            runCatching { persist(layout) }
+                .onSuccess {
+                    if (replaceCorrupt) unreadable = false
+                    onSaved()
+                }
                 .onFailure { onFailure() }
         }
     }

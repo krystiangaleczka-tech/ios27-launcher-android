@@ -4,7 +4,6 @@ import android.app.*
 import android.app.role.RoleManager
 import android.content.*
 import android.content.res.Configuration
-import android.graphics.Bitmap
 import android.graphics.PixelFormat
 import android.graphics.drawable.GradientDrawable
 import android.media.MediaMetadata
@@ -16,45 +15,48 @@ import android.view.*
 import android.widget.TextView
 import androidx.compose.runtime.*
 import androidx.core.content.ContextCompat
+import androidx.core.content.edit
 import java.lang.ref.WeakReference
 import kotlin.math.roundToInt
 
-data class Alert(
-    val key: String,
-    val src: String,
-    val group: String,
-    val time: Long,
-    val category: String?,
-    val title: String?,
-    val body: String?,
-    val tap: PendingIntent?,
-    val removable: Boolean,
-)
-
-data class Playing(
-    val controller: MediaController,
-    val title: String,
-    val artist: String?,
-    val art: Bitmap?,
-    val playing: Boolean,
-    val actions: Long,
-) {
-    fun supports(action: Long) = actions and action != 0L
-
-    fun playPause() {
-        val buttons = controller.transportControls
-        if (playing) buttons.pause() else buttons.play()
-    }
-}
-
-fun countdown(end: Long, now: Long): String {
-    val s = ((end - now + 999) / 1000).coerceAtLeast(0)
-    return "%02d:%02d".format(s / 60, s % 60)
-}
-
 object Live {
     var alerts by mutableStateOf<List<Alert>>(emptyList())
-    var music by mutableStateOf<Playing?>(null)
+    var tracks by mutableStateOf<List<Playing>>(emptyList())
+        private set
+
+    var selected by mutableStateOf<MediaSession.Token?>(null)
+        private set
+
+    var pinned by mutableStateOf<ActivityKey?>(null)
+        private set
+
+    val music
+        get() = tracks.pick((pinned as? ActivityKey.Media)?.token ?: selected)
+
+    fun select(token: MediaSession.Token?) {
+        selected = token?.takeIf { key -> tracks.any { it.token == key } }
+        if (pinned is ActivityKey.Media)
+            pinned = tracks.pick(selected)?.let { ActivityKey.Media(it.token) }
+        service?.renderOverlay()
+    }
+
+    fun pin(key: ActivityKey?) {
+        pinned = key
+        service?.renderOverlay()
+    }
+
+    fun publish(items: List<Alert>, sessions: List<Playing>) {
+        alerts = items
+        tracks = sessions
+        if (sessions.none { it.token == selected }) selected = null
+        when (val choice = pinned) {
+            is ActivityKey.Link ->
+                if (items.none { it.key == choice.key && it.isLink() }) pinned = null
+            is ActivityKey.Media -> if (music?.token != choice.token) pinned = null
+            else -> Unit
+        }
+    }
+
     var connected by mutableStateOf(false)
     private var ref = WeakReference<AlertService>(null)
     var service: AlertService?
@@ -66,17 +68,19 @@ object Live {
     var onTop = false
     var end = 0L
 
-    fun granted(c: Context) =
+    fun granted(c: Context) = runCatching {
         c.getSystemService(NotificationManager::class.java)
             .isNotificationListenerAccessGranted(ComponentName(c, AlertService::class.java))
+    }
+        .getOrDefault(false)
 
     fun clear() {
-        alerts = emptyList()
-        music = null
+        publish(emptyList(), emptyList())
         connected = false
     }
 
-    fun timer(until: Long) {
+    fun timer(until: Long, paused: Boolean = false) {
+        if (until == 0L && !paused && pinned == ActivityKey.Timer) pinned = null
         end = until
         service?.renderOverlay()
     }
@@ -88,8 +92,7 @@ object Live {
 
     fun refresh(c: Context) {
         if (!granted(c)) {
-            clear()
-            service?.hideOverlay()
+            service?.disconnect() ?: clear()
         } else service?.read()
     }
 }
@@ -100,22 +103,32 @@ class AlertService : NotificationListenerService() {
     private val windows by lazy { getSystemService(WindowManager::class.java) }
     private val prefs by lazy { getSharedPreferences("private", MODE_PRIVATE) }
     private val handler = Handler(Looper.getMainLooper())
-    private var current: MediaController? = null
+    private val observed =
+        mutableMapOf<MediaSession.Token, Pair<MediaController, MediaController.Callback>>()
+    private val ended = mutableSetOf<MediaSession.Token>()
+    private var screenOff = false
     private var floating: TextView? = null
     private val hidden = mutableSetOf<String>()
-    private val callback =
+
+    private fun callback(token: MediaSession.Token) =
         object : MediaController.Callback() {
             override fun onMetadataChanged(metadata: MediaMetadata?) = resync()
 
             override fun onPlaybackStateChanged(state: PlaybackState?) = resync()
 
-            override fun onSessionDestroyed() = resync()
+            override fun onSessionDestroyed() {
+                if (observed[token]?.second !== this) return
+                ended += token
+                resync()
+            }
         }
+
     private val sessions = MediaSessionManager.OnActiveSessionsChangedListener { resync() }
     private val power =
         object : BroadcastReceiver() {
             override fun onReceive(c: Context, i: Intent) {
-                if (i.action == Intent.ACTION_SCREEN_OFF) hideOverlay() else read()
+                screenOff = i.action == Intent.ACTION_SCREEN_OFF
+                read()
             }
         }
     private val refreshTask = Runnable { read() }
@@ -127,7 +140,9 @@ class AlertService : NotificationListenerService() {
 
     override fun onListenerConnected() {
         if (Live.service === this) return read()
+        Live.service?.disconnect()
         Live.service = this
+        screenOff = false
         Live.connected = true
         ContextCompat.registerReceiver(
             this,
@@ -135,6 +150,7 @@ class AlertService : NotificationListenerService() {
             IntentFilter().apply {
                 addAction(Intent.ACTION_SCREEN_OFF)
                 addAction(Intent.ACTION_USER_PRESENT)
+                addAction(Intent.ACTION_SCREEN_ON)
             },
             ContextCompat.RECEIVER_NOT_EXPORTED,
         )
@@ -150,7 +166,10 @@ class AlertService : NotificationListenerService() {
 
     override fun onNotificationPosted(sbn: StatusBarNotification) = resync()
 
-    override fun onNotificationRemoved(sbn: StatusBarNotification) = resync()
+    override fun onNotificationRemoved(sbn: StatusBarNotification) {
+        hidden.remove(sbn.key)
+        resync()
+    }
 
     override fun onListenerDisconnected() = disconnect()
 
@@ -165,14 +184,15 @@ class AlertService : NotificationListenerService() {
         renderOverlay()
     }
 
-    private fun disconnect() {
+    internal fun disconnect() {
         if (Live.service !== this) return
         handler.removeCallbacksAndMessages(null)
         runCatching { unregisterReceiver(power) }
         runCatching { manager.removeOnActiveSessionsChangedListener(sessions) }
-        current?.unregisterCallback(callback)
-        current = null
+        watch(emptyList())
+        ended.clear()
         hidden.clear()
+        if (!Live.granted(this)) prefs.edit { putBoolean("overlay", false) }
         Live.service = null
         Live.clear()
         hideOverlay()
@@ -183,86 +203,64 @@ class AlertService : NotificationListenerService() {
         read()
     }
 
-    fun remove(key: String) {
-        if (Live.alerts.any { it.key == key && it.removable })
-            runCatching { cancelNotification(key) }
+    fun remove(alert: Alert) {
+        read()
+        if (
+            Live.service === this &&
+                Live.alerts.any { it.key == alert.key && it.time == alert.time && it.removable }
+        )
+            runCatching { cancelNotification(alert.key) }
         resync()
+    }
+
+    // Observe every approved session. A second paused player may start without the list changing.
+    private fun watch(controllers: List<MediaController>): List<Playing> {
+        val active = controllers.associateBy { it.sessionToken }
+        ended.retainAll(active.keys)
+        for (token in observed.keys.toList()) {
+            if (token in active && token !in ended) continue
+            val (old, cb) = observed.remove(token) ?: continue
+            runCatching { old.unregisterCallback(cb) }
+        }
+        return active.mapNotNull { (token, controller) ->
+            if (token in ended) return@mapNotNull null
+            if (token !in observed) {
+                val cb = callback(token)
+                runCatching { controller.registerCallback(cb, handler) }
+                    .onSuccess { observed[token] = controller to cb }
+            }
+            controller.track()
+        }
     }
 
     fun read() {
         if (Live.service !== this) return
         if (!Live.granted(this)) return disconnect()
+        if (
+            screenOff ||
+                getSystemService(KeyguardManager::class.java).isKeyguardLocked ||
+                !getSystemService(PowerManager::class.java).isInteractive
+        ) {
+            watch(emptyList())
+            Live.publish(emptyList(), emptyList())
+            return hideOverlay()
+        }
         val sources = prefs.getStringSet("sources", emptySet()).orEmpty()
         val reveal = prefs.getBoolean("reveal", false)
-        val active = runCatching {
-            activeNotifications
-        }
-            .getOrNull()
-            .orEmpty()
-            .filter {
-                it.user == android.os.Process.myUserHandle() &&
-                    it.packageName in sources &&
-                    it.notification.flags and Notification.FLAG_GROUP_SUMMARY == 0 &&
-                    it.notification.visibility != Notification.VISIBILITY_SECRET
-            }
-        hidden.retainAll(active.map { it.key }.toSet())
-        Live.alerts =
-            active
-                .filterNot { it.key in hidden }
-                .map { sbn ->
-                    val n = sbn.notification
-                    fun text(key: String) =
-                        if (reveal)
-                            runCatching { n.extras?.getCharSequence(key)?.take(160)?.toString() }
-                                .getOrNull()
-                        else null
-                    Alert(
-                        sbn.key,
-                        sbn.packageName,
-                        sbn.packageName + "/" + (n.shortcutId ?: n.group ?: n.channelId),
-                        sbn.postTime,
-                        n.category,
-                        text(Notification.EXTRA_TITLE),
-                        text(Notification.EXTRA_TEXT),
-                        n.contentIntent,
-                        sbn.isClearable && !sbn.isOngoing,
-                    )
+        val active =
+            if (sources.isEmpty()) emptyList()
+            else runCatching { activeNotifications?.toList() }.getOrNull().orEmpty()
+        val controllers =
+            if (sources.isEmpty()) emptyList()
+            else
+                runCatching {
+                    manager.getActiveSessions(ComponentName(this, javaClass)).filter {
+                        it.packageName in sources
+                    }
                 }
-                .sortedByDescending { it.time }
-        val candidates = runCatching {
-            manager.getActiveSessions(ComponentName(this, javaClass))
-        }
-            .getOrNull()
-            .orEmpty()
-            .filter {
-                it.packageName in sources &&
-                    it.playbackState?.state in
-                        listOf(
-                            PlaybackState.STATE_PLAYING,
-                            PlaybackState.STATE_PAUSED,
-                            PlaybackState.STATE_BUFFERING,
-                        )
-            }
-        val next =
-            candidates.firstOrNull { it.playbackState?.state == PlaybackState.STATE_PLAYING }
-                ?: candidates.firstOrNull()
-        if (next?.sessionToken != current?.sessionToken) {
-            current?.unregisterCallback(callback)
-            current = next
-            current?.registerCallback(callback, handler)
-        }
-        Live.music = current?.let { session ->
-            val metadata = session.metadata
-            val playback = session.playbackState
-            Playing(
-                session,
-                metadata?.description?.title?.toString()?.take(120) ?: "Multimedia",
-                metadata?.description?.subtitle?.toString()?.take(100),
-                metadata?.description?.iconBitmap,
-                playback?.state == PlaybackState.STATE_PLAYING,
-                playback?.actions ?: 0L,
-            )
-        }
+                    .getOrNull()
+                    .orEmpty()
+        Live.publish(visibleAlerts(active, sources, reveal, hidden), watch(controllers))
         Live.connected = true
         renderOverlay()
     }
@@ -283,15 +281,25 @@ class AlertService : NotificationListenerService() {
     fun renderOverlay() {
         handler.removeCallbacks(pulse)
         val now = System.currentTimeMillis()
-        val timer = Live.end > now
-        val playing = Live.music?.takeIf { it.playing }
+        val playing = Live.music?.takeIf { it.playing && it.open != null }
+        val timer = Live.end > now && (playing == null || Live.pinned !is ActivityKey.Media)
+        if (Live.service !== this || !Live.connected || !prefs.getBoolean("overlay", false))
+            return hideOverlay()
+        val allowed = runCatching {
+            Settings.canDrawOverlays(this) &&
+                Live.granted(this) &&
+                getSystemService(RoleManager::class.java).isRoleHeld(RoleManager.ROLE_HOME)
+        }
+            .getOrDefault(false)
+        if (!allowed) {
+            // A newly granted system permission must not silently opt back in.
+            prefs.edit { putBoolean("overlay", false) }
+            return hideOverlay()
+        }
         if (
-            Live.onTop ||
-                !prefs.getBoolean("overlay", false) ||
+            screenOff ||
+                Live.onTop ||
                 (!timer && playing == null) ||
-                !Settings.canDrawOverlays(this) ||
-                !Live.granted(this) ||
-                !getSystemService(RoleManager::class.java).isRoleHeld(RoleManager.ROLE_HOME) ||
                 getSystemService(KeyguardManager::class.java).isKeyguardLocked ||
                 !getSystemService(PowerManager::class.java).isInteractive ||
                 resources.configuration.orientation != Configuration.ORIENTATION_PORTRAIT
@@ -312,7 +320,7 @@ class AlertService : NotificationListenerService() {
                                     cornerRadius = 32 * density
                                 }
                             setOnLongClickListener {
-                                prefs.edit().putBoolean("overlay", false).apply()
+                                prefs.edit { putBoolean("overlay", false) }
                                 hideOverlay()
                                 true
                             }
@@ -346,7 +354,12 @@ class AlertService : NotificationListenerService() {
                                 .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
                         )
                     }
-                else runCatching { playing?.controller?.sessionActivity?.send() }
+                else
+                    runCatching {
+                        if (Live.music?.token == playing?.token && Live.granted(this))
+                            playing?.open?.send()
+                    }
+                        .onFailure { resync() }
             }
             handler.postDelayed(pulse, 1000)
         }

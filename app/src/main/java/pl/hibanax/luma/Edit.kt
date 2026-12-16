@@ -38,7 +38,7 @@ fun HomeActivity.EditMenu() {
 fun HomeActivity.Pages() {
     var draft by remember { mutableStateOf(state) }
     var selected by remember { mutableStateOf<String?>(null) }
-    var delta by remember { mutableStateOf(0f) }
+    var delta by remember { mutableFloatStateOf(0f) }
     val itemH = 116.dp
     fun swap(from: Int, to: Int) {
         if (to !in draft.pages.indices || from !in draft.pages.indices) return
@@ -241,7 +241,7 @@ fun HomeActivity.TileMenu(p: Layer) {
                         tile.isApp &&
                             tile.page != DOCK &&
                             app?.personal == true &&
-                            widgets.installedProviders.any { it.provider.packageName == app.pkg }
+                            widgetProviders().any { it.provider.packageName == app.pkg }
                     ) {
                         Option("Zamień na widżet") { open(Screen.Gallery, tile.id) }
                     }

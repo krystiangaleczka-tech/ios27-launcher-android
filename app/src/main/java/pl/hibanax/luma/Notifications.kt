@@ -17,6 +17,7 @@ import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.*
 import androidx.compose.ui.text.style.*
 import androidx.compose.ui.unit.*
+import androidx.core.content.edit
 import java.time.*
 import java.time.format.DateTimeFormatter
 import kotlinx.coroutines.launch
@@ -49,7 +50,7 @@ fun HomeActivity.Notifications(p: Layer) {
                     checked = reveal,
                 ) {
                     reveal = !reveal
-                    prefs.edit().putBoolean("reveal", reveal).apply()
+                    prefs.edit { putBoolean("reveal", reveal) }
                     Live.refresh(this@Notifications)
                 }
                 Input(query, "Wybierz aplikacje") { query = it }
@@ -59,7 +60,7 @@ fun HomeActivity.Notifications(p: Layer) {
                         Option(app.name, checked = app.pkg in sources) {
                             sources =
                                 if (app.pkg in sources) sources - app.pkg else sources + app.pkg
-                            prefs.edit().putStringSet("sources", sources).apply()
+                            prefs.edit { putStringSet("sources", sources) }
                             Live.refresh(this@Notifications)
                         }
                     }
@@ -68,6 +69,11 @@ fun HomeActivity.Notifications(p: Layer) {
         return
     }
     val expanded = remember { mutableStateListOf<String>() }
+    val groups =
+        remember(alerts, state.alertStyle) {
+            alerts.groupBy { if (state.alertStyle == 1) it.group else it.key }
+        }
+    LaunchedEffect(groups) { expanded.retainAll(groups.filterValues { it.size > 1 }.keys) }
     Sheet("Powiadomienia", max = .94f) {
         if (!device.listener) {
             Note(
@@ -93,28 +99,54 @@ fun HomeActivity.Notifications(p: Layer) {
                         fontSize = 72.sp,
                         fontWeight = FontWeight.Light,
                     )
-                    Note("Aktywne powiadomienia wybranych aplikacji")
+                    Note("Liczba aktywnych powiadomień wybranych aplikacji")
                 }
                 else -> {
-                    alerts
-                        .groupBy { if (state.alertStyle == 1) it.group else it.key }
-                        .forEach { (group, list) ->
-                            val entry = apps[list.first().src]
-                            if (list.size > 1) {
-                                Option(
-                                    entry?.name ?: "Powiadomienia",
+                    groups.forEach { (group, list) ->
+                        val entry = apps[list.first().src]
+                        if (list.size > 1) {
+                            val first = list.first()
+                            Row(
+                                Modifier.fillMaxWidth()
+                                    .clip(RoundedCornerShape(22.dp))
+                                    .background(LocalContentColor.current.copy(.13f))
+                                    .clickable {
+                                        if (group in expanded) expanded.remove(group)
+                                        else expanded.add(group)
+                                    }
+                                    .padding(12.dp),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                            ) {
+                                AppArt(entry, 38.dp)
+                                Column(Modifier.weight(1f)) {
+                                    Text(
+                                        entry?.name ?: "Powiadomienia",
+                                        fontWeight = FontWeight.Bold,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                    )
+                                    if (first.title != null && group !in expanded)
+                                        Text(
+                                            first.title,
+                                            maxLines = 1,
+                                            overflow = TextOverflow.Ellipsis,
+                                            fontSize = 14.sp,
+                                        )
+                                }
+                                Text(
                                     if (group in expanded) "Zwiń • ${list.size}"
                                     else "Rozwiń • ${list.size}",
-                                ) {
-                                    if (group in expanded) expanded.remove(group)
-                                    else expanded.add(group)
-                                }
+                                    fontSize = 14.sp,
+                                    fontWeight = FontWeight.SemiBold,
+                                )
                             }
-                            if (list.size == 1 || group in expanded)
-                                list.forEach { alert ->
-                                    key(alert.key) { AlertRow(alert, entry) }
-                                }
                         }
+                        if (list.size == 1 || group in expanded)
+                            list.forEach { alert ->
+                                key(alert.key) { AlertRow(alert, entry) }
+                            }
+                    }
                 }
             }
         }
@@ -147,14 +179,7 @@ private fun HomeActivity.AlertRow(alert: Alert, app: Entry?) {
                 }
                 .combinedClickable(
                     onClick = {
-                        val intent = alert.tap
-                        if (intent == null) actions = !actions
-                        else
-                            runCatching { intent.send() }
-                                .onFailure {
-                                    message("Ta akcja już wygasła")
-                                    Live.refresh(this@AlertRow)
-                                }
+                        if (alert.tap == null) actions = !actions else followAlert(alert)
                     },
                     onLongClick = { actions = !actions },
                 )
@@ -188,7 +213,18 @@ private fun HomeActivity.AlertRow(alert: Alert, app: Entry?) {
                 Live.service?.hide(alert.key)
             }
             if (alert.removable)
-                Option("Usuń z telefonu", danger = true) { Live.service?.remove(alert.key) }
+                Option("Usuń z telefonu", danger = true) { Live.service?.remove(alert) }
         }
     }
+}
+
+internal fun HomeActivity.followAlert(alert: Alert) {
+    Live.refresh(this)
+    val current = Live.alerts.firstOrNull { it.key == alert.key && it.time == alert.time }
+    val tap = current?.tap ?: return message("To powiadomienie jest już niedostępne")
+    runCatching { tap.send() }
+        .onFailure {
+            message("Ta akcja już wygasła")
+            Live.refresh(this)
+        }
 }

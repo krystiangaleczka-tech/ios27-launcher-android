@@ -1,20 +1,37 @@
 # Luma
 
-Polski ekran główny dla Androida 12 lub nowszego, opracowany według „Planu launchera iOS 27” v2 z 15 grudnia 2026 r. Wersja **0.2.0 (2)** jest kompilacją testową. Główny układ projektowano dla telefonu w pionie. [Raport testów i ograniczenia](qa/RAPORT.md) · [Stan 42 zadań](qa/STAN.txt)
+Polski ekran główny dla Androida 12 lub nowszego, opracowany według „Planu launchera iOS 27” v2 z 15 grudnia 2026 r. Wersja **0.3.0 (3)** jest kompilacją testową. Główny układ projektowano dla telefonu w pionie. [Raport testów i ograniczenia](qa/RAPORT.md) · [Stan 42 zadań](qa/STAN.txt)
 
 <p>
-  <img src="qa/screens/home.png" width="238" alt="Pulpit z pełnokolorowymi ikonami">
-  <img src="qa/screens/picker.png" width="238" alt="Wybór ikony jednej aplikacji">
-  <img src="qa/screens/stack.png" width="238" alt="Edycja stosu widżetów">
+  <img src="qa/screens/capsule.png" width="238" alt="Pulpit z minutnikiem i muzyką">
+  <img src="qa/screens/activities.png" width="238" alt="Przypięty odtwarzacz i odliczanie">
+  <img src="qa/screens/alerts.png" width="238" alt="Powiadomienia z rozwiniętą grupą">
 </p>
 
 Zrzuty pochodzą z testów interfejsu. Telefon pokaże zainstalowane aplikacje i ich prawdziwe nazwy.
 
-## Co zmienia wersja 0.2.0
+## Nowości w wersji 0.3.0
+
+- **Kapsuła aktywności** pokazuje minutnik, muzykę i dostępne skróty z powiadomień o połączeniach lub nawigacji. Na ekranie szerszym niż 365 dp obok niej mieści się druga aktywność. Przytrzymaj kapsułę, żeby zobaczyć listę. **Przypnij** ustawia wybraną aktywność jako pierwszą do jej zakończenia. Rozwinięty panel zamkniesz krzyżykiem, przyciskiem Wstecz lub przesunięciem nagłówka w górę.
+- **Minutnik** otworzysz z narzędzi albo po przytrzymaniu kapsuły. Wpisz minuty i sekundy lub wybierz szybki start na 1, 5 lub 15 minut. Pauza, wznowienie i dodanie minuty są dostępne także w panelu aktywności. Pauza jest zapisana lokalnie. Odliczanie korzysta z czasu telefonu. Do budzenia o określonej porze użyj systemowego Zegara.
+- **Muzyka** korzysta z sesji Androida. Włącz dostęp do powiadomień i wskaż aplikacje. Gdy dostępnych jest kilka sesji, dotknij przycisku **Wybierz odtwarzacz**. Możesz wrócić do wyboru automatycznego. Przyciski zależą od dostępnych akcji. Pasek jest interaktywny tylko dla utworów ze znaną długością, pozycją i obsługą przewijania.
+- **Powiadomienia** mają widoki Liczba, Stosy i Lista. Liczba i odznaki odnoszą się do aktywnych wpisów. Przeciągnij kartę w lewo lub dotknij trzech kropek. **Ukryj w Luma** zachowuje powiadomienie w Androidzie. **Usuń z telefonu** jest dostępne dla usuwalnych wpisów. Treść pozostaje domyślnie ukryta.
+- **Profile aplikacji** są rozróżniane w wyszukiwarce i bibliotece A–Z. Przy dostępnym profilu służbowym możesz wyświetlić wyniki osobiste, służbowe lub wszystkie. Historia ostatnich uruchomień dotyczy konta osobistego. Po wyłączeniu lub odinstalowaniu aplikacji jej pole na pulpicie pozostaje zarezerwowane.
+- **Narzędzia** pokazują procent jasności okna i głośności multimediów po rozwinięciu suwaka. Po zmianie urządzenia audio Luma odświeża zakres głośności. Latarka ma skrót do ustawień uprawnień, gdy Android odmówi dostępu do aparatu.
+- **Tapety** mają osobny wynik dla pulpitu i blokady. Po zapisaniu pary w Luma wybierz jeden ekran lub oba. Jeśli tylko jedna zmiana się nie powiedzie, użyj **Ponów nieudany zapis**. Brakujące zdjęcie wybierz ponownie.
+- **Przywrócenie widżetów** po imporcie lub utracie dostawcy zachowuje miejsce. Dotknij pola **Połącz widżet** i wybierz **Połącz ponownie**. Jeśli rozmiar już nie pasuje, wybierz inny. Anulowanie pozostawia dotychczasowy skrót lub pole. Stare powiązania są zwalniane po udanym zapisie.
+
+## Kolorowe ikony i stosy widżetów
+
+<p>
+  <img src="qa/screens/home.png" width="200" alt="Domyślny pulpit">
+  <img src="qa/screens/picker.png" width="200" alt="Wybór ikony">
+  <img src="qa/screens/stack.png" width="200" alt="Edycja stosu widżetów">
+</p>
 
 - **Kolorowe ikony Luma** są włączone przy pierwszym uruchomieniu. 24 autorskie wzory obejmują 60 identyfikatorów pakietów. Zegar pokazuje bieżący czas, a kalendarz dzień i datę. Pozostałe aplikacje zachowują własne grafiki. Lista dopasowań jest w [IconSet.kt](app/src/main/java/pl/hibanax/luma/IconSet.kt).
 - Przytrzymaj ikonę i wybierz **Wybierz ikonę**. Możesz wskazać wzór, wybrać **Z aplikacji** lub wrócić do **Auto**. Zatwierdź haczykiem. Zapis dotyczy jednego skrótu w bieżącym profilu. Zmiana grafiki zachowuje nazwę i cel uruchomienia. W innym stylu aplikacja uprzedzi o przełączeniu na kolorowe ikony.
-- Aby zmienić cały zestaw, wejdź w **Ustawienia Luma → Dostosuj ikony → Domyślne**. W sekcji **Kolorowe ikony** wybierz **Luma** albo **Z aplikacji**. Zachowane style i pozycje z wersji 0.1.0 pozostają bez zmian. Nowy profil dziedziczy wybrany styl.
+- Aby zmienić cały zestaw, wejdź w **Ustawienia Luma → Dostosuj ikony → Domyślne**. W sekcji **Kolorowe ikony** wybierz **Luma** albo **Z aplikacji**. Zachowane style i pozycje z wersji 0.1.0 i 0.2.0 pozostają bez zmian. Nowy profil dziedziczy wybrany styl.
 - **Stosy** obsługują wybór aktywnej karty, zmianę kolejności, dołączanie i wydzielanie kart. Przytrzymaj kartę na pulpicie lub w widoku Dzisiaj, wybierz **Połącz w stos** i dołącz drugi widżet Luma w tym samym rozmiarze. Pozycje możesz przestawiać strzałkami. Haczyk zatwierdza zmiany, krzyżyk je odrzuca. **Wyjmij ze stosu** od razu zapisuje zmianę. Stos może zawierać jedną kartę zdjęcia.
 
 ## Pierwsze uruchomienie
@@ -49,7 +66,7 @@ Przed odinstalowaniem lub zmianą klucza podpisującego wykonaj eksport. Android
 Aplikacja nie deklaruje dostępu do internetu, szerokiego odczytu plików ani usługi dostępności. Katalog korzysta z `LauncherApps`. Prywatne profile Androida pozostają poza zakresem. Przy trwałym braku aplikacji pozycja pozostaje zajęta do ręcznego usunięcia. Wyszukiwarka i historia ostatnio uruchamianych aplikacji są lokalne.
 
 - Zgoda na powiadomienia może dać usłudze dostęp do wielu aplikacji. Wybierz źródła w **Ustawienia Luma → Powiadomienia i multimedia**. Domyślna lista jest pusta. Treść alertów domyślnie pozostaje ukryta. Wybór źródeł dotyczy także multimediów. Alerty i okładki są przechowywane w pamięci, bez archiwum.
-- Kapsuła poza pulpitem jest opcjonalna. Wymaga roli Home, połączonej usługi powiadomień i zgody na nakładki. Po nadaniu uprawnienia w Androidzie wróć do ustawień Luma i włącz opcję. Dłuższy dotyk nakładki wyłącza ją. System może ukryć okno.
+- Kapsuła poza pulpitem jest opcjonalna. Wymaga roli Home, połączonej usługi powiadomień i zgody na nakładki. Po nadaniu uprawnienia w Androidzie wróć do ustawień Luma i włącz opcję. Dłuższy dotyk nakładki wyłącza ją. Po wykryciu utraty zgody trzeba włączyć opcję ponownie. Nakładka pokazuje skrót do odliczania lub muzyki bez metadanych. System może ukryć okno.
 - Latarka prosi o aparat przy użyciu. Jasność dotyczy tylko okna Luma. Ustawienia sieci, Bluetooth i wyciszenia otwiera Android.
 - Wybrane zdjęcia trafiają do prywatnego katalogu aplikacji. Kopia JSON zawiera nazwy pakietów, profile, foldery, układ i odniesienia do zdjęć. Chroń plik. Nie zawiera zdjęć, identyfikatorów powiązań widżetów, treści alertów ani historii wyszukiwania. Poprzedniej tapety systemowej Luma nie archiwizuje.
 
@@ -61,6 +78,6 @@ Wymagane są JDK 21, Android SDK Platform 37.0 i Build Tools 36.0.0. Wskaż SDK 
 ./gradlew clean assembleDebug testDebugUnitTest lintDebug
 ```
 
-Na Windows użyj `gradlew.bat`. APK powstaje w `app/build/outputs/apk/debug/app-debug.apk`. Testy zapisują zrzuty w `app/build/screenshots`. W testach 26 wpisów symuluje dopasowane i nierozpoznane aplikacje. Ich grafiki testowe są oddzielone od 24 kolorowych ikon Luma dołączonych do APK. Test zapisuje też tabelę warstw ikon w `app/build/reports/ikony-testowe.tsv`.
+Na Windows użyj `gradlew.bat`. APK powstaje w `app/build/outputs/apk/debug/app-debug.apk`. Testy zapisują zrzuty w `app/build/screenshots`. W testach 26 wpisów symuluje dopasowane i nierozpoznane aplikacje. Testy używają też symulowanych profili, dostawców widżetów, alertów i odtwarzaczy. Grafiki testowe są oddzielone od 24 kolorowych ikon Luma dołączonych do APK. Test zapisuje też tabelę warstw ikon w `app/build/reports/ikony-testowe.tsv`.
 
 Kod źródłowy korzysta z Kotlin, Jetpack Compose i Android SDK. Układ jest wersjonowany i zapisywany przez `AtomicFile` z dodatkową kopią ostatniego poprawnego stanu. Roboto pochodzi z [Google Fonts](https://github.com/google/fonts/tree/main/ofl/roboto) i jest dołączone na [licencji OFL 1.1](app/src/main/assets/Roboto-OFL.txt). Tapety i znak Luma powstają z własnych kształtów. W pakiecie nie ma ilustracji ani fontów Apple.

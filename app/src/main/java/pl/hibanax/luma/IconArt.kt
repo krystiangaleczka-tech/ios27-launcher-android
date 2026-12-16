@@ -9,6 +9,9 @@ import android.graphics.RadialGradient
 import android.graphics.Shader
 import android.graphics.Typeface
 import androidx.core.graphics.PathParser
+import androidx.core.graphics.createBitmap
+import androidx.core.graphics.withRotation
+import androidx.core.graphics.withTranslation
 import java.time.ZonedDateTime
 import kotlin.math.*
 
@@ -20,7 +23,7 @@ internal object IconArt {
     @Synchronized
     fun plate(art: Emblem): Bitmap =
         plates.getOrPut(art) {
-            val bitmap = Bitmap.createBitmap(256, 256, Bitmap.Config.ARGB_8888)
+            val bitmap = createBitmap(256, 256)
             Canvas(bitmap).apply {
                 scale(2.56f, 2.56f)
                 IconPainter(this).paint(art)
@@ -128,18 +131,14 @@ internal class IconPainter(private val c: Canvas) {
     }
 
     private inline fun rotate(angle: Float, block: () -> Unit) {
-        c.save()
-        c.rotate(angle, 50f, 50f)
-        block()
-        c.restore()
+        c.withRotation(angle, 50f, 50f) { block() }
     }
 
     private inline fun lifted(block: () -> Unit) {
-        c.save()
-        c.translate(0f, 1.8f)
-        color(0x0b2754, 36)
-        block()
-        c.restore()
+        c.withTranslation(0f, 1.8f) {
+            color(0x0b2754, 36)
+            block()
+        }
         gradient(16, 87, white, white, 0xe9f3ff)
         block()
     }

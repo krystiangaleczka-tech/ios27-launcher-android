@@ -13,6 +13,7 @@ import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.style.*
 import androidx.compose.ui.unit.*
+import androidx.core.graphics.withScale
 import java.time.Instant
 import java.time.ZoneId
 
@@ -53,10 +54,9 @@ internal fun FullColorIcon(art: Emblem) {
             val current = Instant.ofEpochMilli(time()).atZone(ZoneId.systemDefault())
             drawIntoCanvas {
                 val c = it.nativeCanvas
-                c.save()
-                c.scale(size.width / 100f, size.height / 100f)
-                IconPainter(c).live(art, current)
-                c.restore()
+                c.withScale(size.width / 100f, size.height / 100f) {
+                    IconPainter(c).live(art, current)
+                }
             }
         }
     }

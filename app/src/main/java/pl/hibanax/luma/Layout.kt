@@ -5,6 +5,7 @@ import java.util.Locale
 import java.util.UUID
 import kotlinx.serialization.Serializable
 
+const val MAX_TIMER = 24 * 60 * 60 * 1000L
 const val DOCK = "dock"
 const val TODAY = "today"
 const val MAIN = "main"
@@ -214,6 +215,8 @@ data class Layout(
     val autoAdd: Boolean = false,
     val recent: List<String> = emptyList(),
     val timer: Long = 0,
+    val pausedMillis: Long = 0,
+    val timerDuration: Long = 0,
     val alertStyle: Int = 1,
 ) {
     val profile
@@ -229,10 +232,38 @@ data class Layout(
 
     fun select(page: String) = if (page in visible) update(profile.copy(last = page)) else this
 
+    fun remaining(now: Long) =
+        if (pausedMillis > 0) pausedMillis else (timer - now).coerceAtLeast(0)
+
+    fun startTimer(now: Long, duration: Long): Layout {
+        if (duration !in 1..MAX_TIMER) return this
+        return copy(timer = now + duration, timerDuration = duration, pausedMillis = 0)
+    }
+
+    fun pauseOrResume(now: Long): Layout {
+        val left = remaining(now)
+        return when {
+            left == 0L -> stopTimer()
+            pausedMillis > 0 -> copy(timer = now + left, pausedMillis = 0)
+            else -> copy(timer = 0, pausedMillis = left.coerceAtMost(MAX_TIMER))
+        }
+    }
+
+    fun extendTimer(now: Long): Layout {
+        val left = remaining(now)
+        if (left <= 0 || left > MAX_TIMER - 60000) return this
+        val total = (maxOf(timerDuration, left) + 60000).coerceAtMost(MAX_TIMER)
+        return if (pausedMillis > 0) copy(pausedMillis = left + 60000, timerDuration = total)
+        else copy(timer = timer + 60000, timerDuration = total)
+    }
+
+    fun stopTimer() = copy(timer = 0, pausedMillis = 0, timerDuration = 0)
+
     fun expire(now: Long): Layout {
         val reset = until in 1..now
         return copy(
             timer = if (timer <= now) 0 else timer,
+            timerDuration = if (timer <= now && pausedMillis == 0L) 0 else timerDuration,
             active = if (reset) previous else active,
             previous = if (reset) MAIN else previous,
             until = if (reset) 0 else until,
@@ -383,11 +414,16 @@ data class Layout(
             .select(pages.first())
     }
 
+    fun detachWidget(widgetId: Int): Layout =
+        copy(tiles = tiles.map { if (it.widgetId == widgetId) it.copy(widgetId = null) else it })
+
     fun portable() =
         copy(
             tiles = tiles.map { it.copy(widgetId = null) },
             recent = emptyList(),
             timer = 0,
+            pausedMillis = 0,
+            timerDuration = 0,
             until = 0,
             previous = MAIN,
         )
@@ -397,6 +433,8 @@ data class Layout(
         require(pages.none { it.isBlank() || it == TODAY || it == DOCK })
         require(profiles.size in 1..100 && profiles.map { it.id }.distinct().size == profiles.size)
         require(listOf(MAIN, active, previous).all { key -> profiles.any { it.id == key } })
+        require(timer >= 0 && pausedMillis in 0..MAX_TIMER && timerDuration in 0..MAX_TIMER)
+        require(timer == 0L || pausedMillis == 0L)
         require(alertStyle in 0..2 && known.size <= 20000)
         require(
             controls.distinctBy { it.tool } == controls &&
@@ -420,7 +458,9 @@ data class Layout(
             }
         }
         require(tiles.size <= 6000 && tiles.distinctBy { it.id }.size == tiles.size)
-        require(tiles.mapNotNull { it.widgetId }.let { it.distinct() == it })
+        require(
+            tiles.mapNotNull { it.widgetId }.let { it.distinct() == it && it.all { id -> id > 0 } }
+        )
         val used = mutableSetOf<Pair<String, Int>>()
         val keys = mutableSetOf<String>()
         for (t in tiles) {

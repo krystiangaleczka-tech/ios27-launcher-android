@@ -168,4 +168,78 @@ class LayoutTest {
         assertEquals(pic.photo, split.tiles.single { it.card == Card.Photo }.photo)
         assertNull(split.tiles.single { it.card == Card.Clock }.photo)
     }
+
+    @Test
+    fun timerPreservesPauseAndDoesNotReviveAfterExpiry() {
+        val active = start.startTimer(1000L, 120000L)
+        assertEquals(120000L, active.remaining(1000L))
+        val paused = active.pauseOrResume(31000L)
+        val restored = decodeLayout(json.encodeToString(paused).encodeToByteArray()).expire(600000L)
+        assertEquals(90000L, restored.remaining(600000L))
+        val running = restored.extendTimer(600000L).pauseOrResume(600000L)
+        assertEquals(150000L, running.remaining(600000L))
+        assertEquals(180000L, running.timerDuration)
+        assertEquals(start, running.expire(750000L))
+        assertEquals(start, running.extendTimer(760000L).expire(760000L))
+        assertEquals(start, start.startTimer(1000L, MAX_TIMER + 1))
+        assertEquals(start, restored.portable())
+        assertThrows(IllegalArgumentException::class.java) {
+            running.copy(pausedMillis = 30).verified()
+        }
+        val former =
+            json
+                .encodeToString(active)
+                .replace("\"pausedMillis\":0,", "")
+                .replace("\"timerDuration\":120000,", "")
+        val upgraded = decodeLayout(former.encodeToByteArray())
+        assertEquals(120000L, upgraded.remaining(1000L))
+        assertEquals(0L, upgraded.timerDuration)
+    }
+
+    @Test
+    fun completeBackupIncludesFoldersStacksProfilesAndOnlyProviderNames() {
+        val folder = Tile(slot = 0, apps = apps.take(3), folder = "Dom")
+        val stack =
+            Tile.card(Card.Clock, slot = 1)
+                .copy(cards = listOf(Card.Calendar, Card.Clock), index = 1)
+        val host =
+            Tile.card(Card.Host, page = TODAY)
+                .copy(provider = "test.widget/Forecast", widgetId = 142)
+        val layout =
+            Layout(
+                    initialized = true,
+                    tiles = listOf(folder, stack, host),
+                    pages = listOf("one", "extra"),
+                    profiles =
+                        listOf(
+                            Profile(),
+                            Profile(
+                                "work",
+                                "Praca",
+                                last = "extra",
+                                look =
+                                    Look(
+                                        still = true,
+                                        iconChoices = mapOf(apps.first() to Emblem.Mail),
+                                    ),
+                                hidden = setOf("one"),
+                            ),
+                        ),
+                    active = "work",
+                    known = apps.toSet(),
+                    recent = apps.take(4),
+                    alertStyle = 2,
+                )
+                .startTimer(500, 40000)
+                .pauseOrResume(1000)
+        val copy = decodeLayout(json.encodeToString(layout).encodeToByteArray(), external = true)
+        assertEquals(layout.portable(), copy)
+        assertEquals(folder, copy.tiles[0])
+        assertEquals(stack, copy.tiles[1])
+        assertEquals(host.copy(widgetId = null), copy.tiles[2])
+        assertEquals("extra", copy.current)
+        assertEquals(Emblem.Mail, copy.profile.look.iconChoices[apps.first()])
+        assertEquals(0L, copy.remaining(1000L))
+        assertTrue(copy.recent.isEmpty())
+    }
 }

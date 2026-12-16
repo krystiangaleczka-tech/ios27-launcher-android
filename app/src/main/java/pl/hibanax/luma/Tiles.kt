@@ -24,6 +24,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.*
 import androidx.compose.ui.text.style.*
 import androidx.compose.ui.unit.*
+import androidx.core.net.toUri
 import kotlin.math.*
 import kotlinx.coroutines.launch
 
@@ -93,7 +94,7 @@ fun AppArt(app: Entry?, size: Dp, count: Int = 0, style: Look = LocalLook.curren
         if (app?.personal == false && size >= 32.dp)
             Icon(
                 Icons.Rounded.Person,
-                "Praca",
+                app.profileName,
                 Modifier.align(Alignment.BottomEnd)
                     .size(18.dp)
                     .background(Color(0xff1962c9), CircleShape),
@@ -156,15 +157,13 @@ fun HomeActivity.TileView(tile: Tile, icon: Dp, maxWidth: Dp, maxHeight: Dp) {
     val card = tile.card
     val provider =
         if (tile.host && !rescue)
-            remember(tile.widgetId, entries) {
-                tile.widgetId
-                    ?.let { runCatching { widgets.getAppWidgetInfo(it) }.getOrNull() }
-                    ?.takeIf { it.provider.flattenToString() == tile.provider }
+            remember(tile.widgetId, tile.provider, entries, widgetRevision) {
+                boundProvider(tile)
             }
         else null
     val label =
         tile.folder
-            ?: provider?.loadLabel(packageManager)
+            ?: provider?.safeName(packageManager)
             ?: card?.title
             ?: app?.name
             ?: "Niedostępna"
@@ -200,12 +199,13 @@ fun HomeActivity.TileView(tile: Tile, icon: Dp, maxWidth: Dp, maxHeight: Dp) {
                 launch(
                     Intent(
                         Intent.ACTION_VIEW,
-                        android.net.Uri.parse("content://com.android.calendar/time/$time"),
+                        "content://com.android.calendar/time/$time".toUri(),
                     )
                 )
             card == Card.Battery ->
                 launch(Intent(android.provider.Settings.ACTION_BATTERY_SAVER_SETTINGS))
             card == Card.Photo -> pick(tile.id)
+            card == Card.Host && provider == null && !rescue -> open(Screen.Gallery, tile.id)
             card != null || app == null -> menu()
             else ->
                 launchApp(

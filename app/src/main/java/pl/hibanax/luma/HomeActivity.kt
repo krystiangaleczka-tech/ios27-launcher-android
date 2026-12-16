@@ -20,6 +20,7 @@ import androidx.activity.result.contract.ActivityResultContracts.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.geometry.Offset
 import androidx.core.content.ContextCompat
+import androidx.core.content.edit
 import androidx.lifecycle.lifecycleScope
 import kotlinx.coroutines.*
 
@@ -64,7 +65,29 @@ data class Layer(
 class HomeActivity : ComponentActivity() {
     val prefs by lazy { getSharedPreferences("private", MODE_PRIVATE) }
     val catalog by lazy { Catalog(this) }
-    val host by lazy { AppWidgetHost(this, 2701) }
+    var widgetRevision by mutableIntStateOf(0)
+        private set
+
+    val host: AppWidgetHost by lazy {
+        object : AppWidgetHost(this, 2701) {
+            override fun onAppWidgetRemoved(appWidgetId: Int) {
+                if (isDestroyed) return
+                widgetRevision++
+                if (pendingWidget?.widgetId == appWidgetId) finishWidget(false)
+                // Keep the footprint, provider name and page for one-tap recovery.
+                save(state.detachWidget(appWidgetId))
+            }
+
+            override fun onProvidersChanged() {
+                widgetRevision++
+            }
+
+            override fun onProviderChanged(appWidgetId: Int, info: AppWidgetProviderInfo) {
+                super.onProviderChanged(appWidgetId, info)
+                widgetRevision++
+            }
+        }
+    }
     val widgets by lazy { AppWidgetManager.getInstance(this) }
     val device by lazy { Device(this) }
     private val store by lazy { LayoutStore(filesDir) }
@@ -87,6 +110,9 @@ class HomeActivity : ComponentActivity() {
     var appearance by mutableStateOf<Look?>(null)
     var pairDraft by mutableStateOf<Pairing?>(null)
     var pendingImport by mutableStateOf<Layout?>(null)
+    var importing by mutableStateOf(false)
+        private set
+
     val stack = mutableStateListOf<Layer>()
     val layer
         get() = stack.lastOrNull()
@@ -97,11 +123,15 @@ class HomeActivity : ComponentActivity() {
     fun open(screen: Screen, key: String = "", extra: String = "", at: Offset = Offset.Zero) {
         if (screen == Screen.Look || screen == Screen.Glass) appearance = state.profile.look
         if (screen == Screen.Tools) toolGroup = 0
-        if (screen == Screen.Wallpapers) pairDraft = state.profile.pairing
+        if (screen == Screen.Wallpapers) {
+            pairDraft = state.profile.pairing
+            wallpaperResults = emptyMap()
+        }
         stack.add(Layer(screen, key, extra, at))
     }
 
     fun back() {
+        if (importing) return
         when (layer?.screen) {
             Screen.Look,
             Screen.Glass -> appearance = null
@@ -125,21 +155,49 @@ class HomeActivity : ComponentActivity() {
         navigation++
     }
 
-    fun save(next: Layout, importing: Boolean = false) {
-        if (next == state && !importing) return
+    fun save(next: Layout, fromBackup: Boolean = false) {
+        if (importing || next == state && !fromBackup) return
         if (runCatching { next.verified() }.isFailure) {
             message("Nie można zastosować tego układu")
             return
         }
         val former = state
-        state = next
-        store.save(next, importing) {
-            runOnUiThread { message("Zapis nie powiódł się. Zachowano poprzednią kopię.") }
-        }
-        if (former.active != next.active) desktop()
-        if (former.timer != next.timer) Live.timer(next.timer)
         val keep = next.tiles.mapNotNull { it.widgetId }.toSet()
-        former.tiles.mapNotNull { it.widgetId }.filterNot { it in keep }.forEach { freeWidget(it) }
+        val released = former.tiles.mapNotNull { it.widgetId }.filterNot { it in keep }
+        fun display() {
+            state = next
+            if (former.profile.pairing != next.profile.pairing) wallpaperResults = emptyMap()
+            if (fromBackup || former.active != next.active) desktop()
+            if (former.timer != next.timer || former.pausedMillis != next.pausedMillis)
+                Live.timer(next.timer, next.pausedMillis > 0)
+        }
+        // Keep the existing desktop and provider IDs intact until an imported file is durable.
+        importing = fromBackup
+        store.save(
+            next,
+            replaceCorrupt = fromBackup,
+            onSaved = {
+                released.forEach(::freeWidget)
+                if (fromBackup)
+                    runOnUiThread {
+                        if (!isDestroyed) {
+                            importing = false
+                            display()
+                        }
+                    }
+            },
+        ) {
+            runOnUiThread {
+                if (!isDestroyed) {
+                    if (fromBackup) importing = false
+                    message(
+                        if (fromBackup) "Import nie powiódł się. Układ pozostaje bez zmian."
+                        else "Zapis nie powiódł się. Zachowano poprzednią kopię."
+                    )
+                }
+            }
+        }
+        if (!fromBackup) display()
     }
 
     fun message(text: String) = Toast.makeText(this, text, Toast.LENGTH_SHORT).show()
@@ -148,13 +206,17 @@ class HomeActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         enableEdgeToEdge(androidx.activity.SystemBarStyle.dark(android.graphics.Color.TRANSPARENT))
         rescue = savedInstanceState == null && prefs.getBoolean("starting", false)
-        prefs.edit().putBoolean("starting", true).apply()
+        prefs.edit { putBoolean("starting", true) }
         state = store.load()
         rescue = rescue || store.recovered
         isHome = roles.isRoleHeld(RoleManager.ROLE_HOME)
         welcome = !isHome && !prefs.getBoolean("seen", false)
         pendingWidget =
             savedInstanceState?.getString("pending")?.let { json.decodeFromString<Tile>(it) }
+        pendingOriginal =
+            savedInstanceState?.getString("pendingOriginal")?.let {
+                json.decodeFromString<Tile>(it)
+            }
         photoTarget = savedInstanceState?.getString("photo")
         pairDraft =
             savedInstanceState?.getString("pair")?.let { json.decodeFromString<Pairing>(it) }
@@ -162,7 +224,7 @@ class HomeActivity : ComponentActivity() {
         val keep = state.tiles.mapNotNull { it.widgetId } + pendingWidget?.widgetId
         if (!rescue)
             runCatching { host.appWidgetIds.filterNot { it in keep }.forEach { freeWidget(it) } }
-        Live.timer(state.timer)
+        Live.timer(state.timer, state.pausedMillis > 0)
         catalog.launcher.registerCallback(changes)
         ContextCompat.registerReceiver(
             this,
@@ -181,7 +243,7 @@ class HomeActivity : ComponentActivity() {
         setContent { Launcher() }
         window.decorView.postDelayed(
             {
-                if (!isDestroyed) prefs.edit().putBoolean("starting", false).apply()
+                if (!isDestroyed) prefs.edit { putBoolean("starting", false) }
             },
             1200,
         )
@@ -190,6 +252,7 @@ class HomeActivity : ComponentActivity() {
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         pendingWidget?.let { outState.putString("pending", json.encodeToString(it)) }
+        pendingOriginal?.let { outState.putString("pendingOriginal", json.encodeToString(it)) }
         outState.putString("photo", photoTarget)
         pairDraft?.let { outState.putString("pair", json.encodeToString(it)) }
     }
@@ -210,6 +273,7 @@ class HomeActivity : ComponentActivity() {
     override fun onResume() {
         super.onResume()
         refreshRole()
+        widgetRevision++
         refresh()
         tick()
         device.refresh()
@@ -240,12 +304,12 @@ class HomeActivity : ComponentActivity() {
         isHome = roles.isRoleHeld(RoleManager.ROLE_HOME)
         if (isHome) preview()
         if (!isHome && prefs.getBoolean("overlay", false))
-            prefs.edit().putBoolean("overlay", false).apply()
+            prefs.edit { putBoolean("overlay", false) }
     }
 
     fun preview() {
         welcome = false
-        prefs.edit().putBoolean("seen", true).apply()
+        prefs.edit { putBoolean("seen", true) }
     }
 
     private val askHome =
@@ -271,7 +335,7 @@ class HomeActivity : ComponentActivity() {
         }
     private val changes =
         object : LauncherApps.Callback() {
-            override fun onPackageAdded(pkg: String, user: UserHandle) = refresh()
+            override fun onPackageAdded(pkg: String, user: UserHandle) = refresh(true)
 
             override fun onPackageRemoved(pkg: String, user: UserHandle) = refresh(true)
 
@@ -281,7 +345,12 @@ class HomeActivity : ComponentActivity() {
                 pkgs: Array<String>,
                 user: UserHandle,
                 replacing: Boolean,
-            ) = refresh()
+            ) = refresh(true)
+
+            override fun onPackagesSuspended(pkgs: Array<String>, user: UserHandle) = refresh(true)
+
+            override fun onPackagesUnsuspended(pkgs: Array<String>, user: UserHandle) =
+                refresh(true)
 
             override fun onPackagesUnavailable(
                 pkgs: Array<String>,
@@ -296,18 +365,23 @@ class HomeActivity : ComponentActivity() {
             ) = refresh()
         }
 
+    private fun available(apps: Map<String, Entry>): Map<String, Entry> {
+        val usable = apps.values.map { it.info.user }.distinct().filter(catalog::usable).toSet()
+        return apps.filterValues { it.info.user in usable }
+    }
+
     fun refresh(invalidate: Boolean = false) {
         reload?.cancel()
         if (invalidate) {
             loading = true
             entries = emptyMap()
-        } else entries = entries.filterValues { it.personal || catalog.usable(it.info.user) }
+        } else entries = available(entries)
         reload = lifecycleScope.launch {
             val reuse = entries
             val result = withContext(Dispatchers.IO) { runCatching { catalog.load(reuse) } }
             result
                 .onSuccess { map ->
-                    entries = map.filterValues { it.personal || catalog.usable(it.info.user) }
+                    entries = available(map)
                     val personal = entries.values.filter { it.personal }
                     save(state.reconcile(personal.map { it.key }, personal.favorites()))
                 }
@@ -364,7 +438,9 @@ class HomeActivity : ComponentActivity() {
 
     val askCamera =
         registerForActivityResult(RequestPermission()) {
-            if (it) device.toggleTorch() else message("Latarka wymaga dostępu do aparatu")
+            if (it) device.toggleTorch()
+            else if (layer?.screen != Screen.ToolDetails || layer?.key != Tool.Flash.name)
+                open(Screen.ToolDetails, Tool.Flash.name)
         }
 
     fun flashlight() {
@@ -404,31 +480,36 @@ class HomeActivity : ComponentActivity() {
         picker.launch(PickVisualMediaRequest(PickVisualMedia.ImageOnly))
     }
 
+    internal var wallpaperBusy by mutableStateOf(false)
+        private set
+
+    internal var wallpaperResults by mutableStateOf<Map<Int, WallpaperResult>>(emptyMap())
+        private set
+
     fun applyWallpaper(targets: List<Int>) {
         val pair = state.profile.pairing
+        if (wallpaperBusy || pairDraft != pair || layer?.screen != Screen.Wallpapers) return
         val rect = windowManager.currentWindowMetrics.bounds
+        val requested =
+            targets.distinct().filter {
+                it == WallpaperManager.FLAG_SYSTEM || it == WallpaperManager.FLAG_LOCK
+            }
+        if (requested.isEmpty()) return
+        wallpaperBusy = true
         lifecycleScope.launch {
-            val result =
-                withContext(Dispatchers.IO) {
-                    val manager = getSystemService(WallpaperManager::class.java)
-                    targets.joinToString("\n") { flag ->
-                        val lock = flag == WallpaperManager.FLAG_LOCK
-                        val saved = runCatching {
-                            val image =
-                                Pictures.render(
-                                    this@HomeActivity,
-                                    if (lock) pair.lock else pair.home,
-                                    rect.width(),
-                                    rect.height(),
-                                )
-                            manager.setBitmap(image.image, null, false, flag) > 0
+            try {
+                for (flag in requested) {
+                    val p = if (flag == WallpaperManager.FLAG_LOCK) pair.lock else pair.home
+                    val result =
+                        withContext(Dispatchers.IO) {
+                            writeWallpaper(p, flag, rect.width(), rect.height())
                         }
-                            .getOrDefault(false)
-                        (if (lock) "Blokada" else "Ekran główny") +
-                            if (saved) " — zapisano" else " — błąd zapisu"
-                    }
+                    if (pairDraft == pair) wallpaperResults = wallpaperResults + (flag to result)
                 }
-            message(result)
+                if (pairDraft != pair) message("Zakończono próbę ustawienia tapety")
+            } finally {
+                wallpaperBusy = false
+            }
         }
     }
 
@@ -488,57 +569,86 @@ class HomeActivity : ComponentActivity() {
     }
 
     private var pendingWidget: Tile? = null
+    private var pendingOriginal: Tile? = null
+
+    fun boundProvider(tile: Tile): AppWidgetProviderInfo? {
+        val widget = tile.widgetId ?: return null
+        return runCatching {
+            widgets.getAppWidgetInfo(widget)?.takeIf {
+                it.profile == android.os.Process.myUserHandle() &&
+                    it.provider.flattenToString() == tile.provider
+            }
+        }
+            .getOrNull()
+    }
 
     private fun finishWidget(success: Boolean) {
         val tile = pendingWidget ?: return
         val widget = tile.widgetId ?: return
+        val original = pendingOriginal
         pendingWidget = null
-        val info = widgets.getAppWidgetInfo(widget)
+        pendingOriginal = null
         if (
             !success ||
-                info?.provider?.flattenToString() != tile.provider ||
-                info.profile != android.os.Process.myUserHandle()
+                boundProvider(tile) == null ||
+                original != state.tiles.find { it.id == tile.id } ||
+                (tile.page != TODAY && tile.page !in state.pages)
         ) {
             freeWidget(widget)
             message("Nie dodano widżetu")
             return
         }
-        val destination = tile.page.takeIf { it == TODAY || it in state.pages } ?: state.current
         val next =
-            if (state.tiles.any { it.id == tile.id } && state.free(tile)) state.replace(tile)
-            else state.insert(tile, destination)
+            if (original != null && state.free(tile)) state.replace(tile)
+            else state.insert(tile, tile.page)
         save(next)
         if (state.tiles.none { it.widgetId == widget }) freeWidget(widget) else afterAdding(tile.id)
     }
 
+    private fun validResult(result: androidx.activity.result.ActivityResult): Boolean {
+        val expected = pendingWidget?.widgetId ?: return false
+        if (result.resultCode != RESULT_OK) return false
+        // Some providers omit the result extra. Never trust a substituted identifier.
+        return runCatching {
+                (result.data?.getIntExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, expected)
+                    ?: expected) == expected
+            }
+            .getOrDefault(false)
+    }
+
     private val bindResult =
         registerForActivityResult(StartActivityForResult()) {
-            if (it.resultCode == RESULT_OK) configureWidget() else finishWidget(false)
+            if (validResult(it)) configureWidget() else finishWidget(false)
         }
     private val configResult =
         registerForActivityResult(StartActivityForResult()) {
-            finishWidget(it.resultCode == RESULT_OK)
+            finishWidget(validResult(it))
         }
 
     private fun configureWidget() {
-        val widget = pendingWidget?.widgetId ?: return
-        val info = widgets.getAppWidgetInfo(widget) ?: return finishWidget(false)
+        val tile = pendingWidget ?: return
+        val info = boundProvider(tile) ?: return finishWidget(false)
         val configure = info.configure ?: return finishWidget(true)
         runCatching {
             configResult.launch(
                 Intent(AppWidgetManager.ACTION_APPWIDGET_CONFIGURE)
                     .setComponent(configure)
-                    .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, widget)
+                    .putExtra(AppWidgetManager.EXTRA_APPWIDGET_ID, requireNotNull(tile.widgetId))
             )
         }
             .onFailure { finishWidget(false) }
     }
 
     fun bind(tile: Tile, info: AppWidgetProviderInfo) {
-        if (pendingWidget != null || info.profile != android.os.Process.myUserHandle()) return
+        if (pendingWidget != null) return message("Dokończ poprzednie dodawanie widżetu")
+        if (store.unreadable) return message("Najpierw przywróć układ z kopii")
         runCatching {
+            require(tile.host && info.profile == android.os.Process.myUserHandle())
+            val component = info.provider.flattenToString()
             val widget = host.allocateAppWidgetId()
-            pendingWidget = tile.copy(widgetId = widget, provider = info.provider.flattenToString())
+            check(widget > 0 && state.tiles.none { it.widgetId == widget })
+            pendingWidget = tile.copy(widgetId = widget, provider = component)
+            pendingOriginal = state.tiles.find { it.id == tile.id }
             if (widgets.bindAppWidgetIdIfAllowed(widget, info.provider)) configureWidget()
             else
                 bindResult.launch(
@@ -547,7 +657,10 @@ class HomeActivity : ComponentActivity() {
                         .putExtra(AppWidgetManager.EXTRA_APPWIDGET_PROVIDER, info.provider)
                 )
         }
-            .onFailure { finishWidget(false) }
+            .onFailure {
+                if (pendingWidget != null) finishWidget(false)
+                else message("Nie można połączyć widżetu")
+            }
     }
 
     fun afterAdding(tileId: String) {

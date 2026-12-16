@@ -25,6 +25,7 @@ import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.*
 import androidx.compose.ui.text.style.*
 import androidx.compose.ui.unit.*
+import androidx.core.net.toUri
 import kotlin.math.*
 import kotlinx.coroutines.launch
 
@@ -214,7 +215,8 @@ fun HomeActivity.Tools(p: Layer) {
                                     .combinedClickable(
                                         onClick = { if (edit) selected = tool else trigger(tool) },
                                         onLongClick = {
-                                            if (!edit) open(Screen.ToolDetails, tool.name)
+                                            if (!edit && tool == Tool.Timer) open(Screen.Timer)
+                                            else if (!edit) open(Screen.ToolDetails, tool.name)
                                         },
                                     ),
                                 contentAlignment = Alignment.Center,
@@ -229,6 +231,24 @@ fun HomeActivity.Tools(p: Layer) {
                                     tool == Tool.Network && item.span == 2 -> Network()
                                     tool == Tool.Music && item.span == 2 -> MediaTile()
                                     tool == Tool.Sound || tool == Tool.Bright -> Level(tool)
+                                    tool == Tool.Timer && state.remaining(time) > 0L -> {
+                                        Column(
+                                            horizontalAlignment = Alignment.CenterHorizontally,
+                                            verticalArrangement = Arrangement.spacedBy(3.dp),
+                                        ) {
+                                            TimerRing(22.dp)
+                                            Text(
+                                                countdown(state.remaining(time), 0),
+                                                Modifier.semantics {
+                                                    contentDescription = "Minutnik"
+                                                },
+                                                color = Amber,
+                                                fontSize = 13.sp,
+                                                maxLines = 1,
+                                                style = figures,
+                                            )
+                                        }
+                                    }
                                     else -> {
                                         Row(
                                             verticalAlignment = Alignment.CenterVertically,
@@ -412,6 +432,8 @@ private fun HomeActivity.Level(tool: Tool) {
                             }
                         }
                         .semantics {
+                            contentDescription =
+                                if (light) "Poziom jasności" else "Poziom głośności"
                             setProgress {
                                 adjust(it)
                                 true
@@ -441,6 +463,16 @@ private fun HomeActivity.Detail(tool: Tool) {
                 val light = tool == Tool.Bright
                 Note(if (light) "Jasność okna Luma" else device.output)
                 if (light || !device.fixed) {
+                    val level = if (light) device.brightness else device.volume
+                    Text(
+                        "${(level*100).roundToInt()}%",
+                        Modifier.align(Alignment.CenterHorizontally),
+                        style = figures,
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 28.sp,
+                    )
+                }
+                if (light || !device.fixed) {
                     Box(
                         Modifier.align(Alignment.CenterHorizontally)
                             .width(130.dp)
@@ -467,12 +499,25 @@ private fun HomeActivity.Detail(tool: Tool) {
             }
             Tool.Music -> Player()
             Tool.Flash -> {
-                Note(
-                    if (device.torch == null) "Aparat zajęty lub brak lampy"
-                    else "Latarka wymaga dostępu do aparatu"
-                )
-                if (device.torch != null)
-                    Option(if (device.torch == true) "Wyłącz" else "Włącz") { flashlight() }
+                val granted =
+                    checkSelfPermission(android.Manifest.permission.CAMERA) ==
+                        android.content.pm.PackageManager.PERMISSION_GRANTED
+                when {
+                    !device.flashSupported -> Note("Ten telefon nie ma latarki")
+                    !granted -> {
+                        Note("Aby używać latarki, zezwól aplikacji Luma na dostęp do aparatu.")
+                        Option("Uprawnienia aparatu") {
+                            launch(
+                                Intent(
+                                    Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                                    "package:$packageName".toUri(),
+                                )
+                            )
+                        }
+                    }
+                    device.torch == null -> Note("Aparat zajęty lub brak lampy")
+                    else -> Option(if (device.torch == true) "Wyłącz" else "Włącz") { flashlight() }
+                }
             }
             else -> Option(tool.title) { trigger(tool) }
         }

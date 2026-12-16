@@ -15,6 +15,7 @@ Zrzuty pochodzą z testów interfejsu. Po instalacji zobaczysz własne aplikacje
 <p>
   <img src="qa/screens/gestures.png" width="238" alt="Mapa ruchu z prawego rogu i minimalny margines 36 dp">
   <img src="qa/screens/brightness-auto.png" width="238" alt="Automatyczna jasność telefonu">
+  <img src="qa/screens/recovery.png" width="238" alt="Dostęp do ustawień i poprzedniego zapisu układu">
 </p>
 
 ### Strefy gestów

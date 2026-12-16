@@ -127,7 +127,7 @@ internal fun HomeActivity.Capsule(frame: IslandFrame, safeTop: Dp) {
                     onLongClickLabel = "Rozwiń aktywności",
                     onLongClick = ::expand,
                 )
-                .semantics {
+                .clearAndSetSemantics {
                     contentDescription = label
                     if (main != null)
                         customActions =
@@ -145,8 +145,7 @@ internal fun HomeActivity.Capsule(frame: IslandFrame, safeTop: Dp) {
                     .height(pill)
                     .clip(CircleShape)
                     .background(Color.Black)
-                    .padding(horizontal = pill * .3f)
-                    .clearAndSetSemantics {},
+                    .padding(horizontal = pill * .3f),
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
@@ -188,14 +187,13 @@ internal fun HomeActivity.Capsule(frame: IslandFrame, safeTop: Dp) {
                         onLongClickLabel = "Rozwiń aktywności",
                         onLongClick = ::expand,
                     )
-                    .semantics { contentDescription = "${second.label()}, ${summary(second)}" },
+                    .clearAndSetSemantics {
+                        contentDescription = "${second.label()}, ${summary(second)}"
+                    },
                 contentAlignment = Alignment.TopCenter,
             ) {
                 Box(
-                    Modifier.size(pill)
-                        .clip(CircleShape)
-                        .background(Color.Black)
-                        .clearAndSetSemantics {},
+                    Modifier.size(pill).clip(CircleShape).background(Color.Black),
                     contentAlignment = Alignment.Center,
                 ) {
                     Badge(second, badge)

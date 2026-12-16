@@ -1,10 +1,37 @@
-# Luma 0.4.1 (5) • wersja testowa
+# Luma 0.4.1 (5) • wyniki prób
 
-Wersja 0.4.1 wprowadza mapę stref gestów, przywracanie poprzedniego zapisu, skróty do uprawnień, zmiany kapsuły i obsługę automatycznej jasności. [Stan zadań](STAN.txt) · [Pomiary na telefonie](POMIARY.md)
+[Stan 42 zadań](STAN.txt) · [Pomiary na telefonie](POMIARY.md) · [Instrukcja w README](../README.md)
 
-W lokalnych próbach przeszły odtworzenie minutnika i widżetów w nowych procesach, obsługa jasności, zmiany USB i Bluetooth, odzyskanie układu i blokada ekranu. Weryfikacja całego zestawu jest w toku. W pierwszym przebiegu Robolectric na API 31 nie nadał wewnętrznego uprawnienia odbiornika AndroidX. Test uwzględnia teraz jego deklarację w manifeście. Próby na fizycznym Galaxy i odsłuch w TalkBack pozostają otwarte.
+Wersja testowa obejmuje **33 z 42 zadań** po lokalnych próbach T24 i T27. Dla T32, T35 i T38 zakończono część prac. Do odbioru wymagane są fizyczne urządzenia. Stan odzwierciedla wyniki testów w symulacji.
 
-Poniższy raport dokumentuje wydanie 0.4.0.
+- **113 testów aplikacji zaliczonych** po uwzględnieniu powtórek zmienionych scenariuszy. W pierwszym przebiegu Robolectric na API 31 nie nadał prywatnej zgody AndroidX. Zweryfikowano deklarację w manifeście i odtworzono w teście nadanie uprawnienia przy instalacji. W obsłudze przesunięć wyspy pozostawiono Androidowi obsługę kliknięć i przytrzymania. Ponownie sprawdzono gesty i pojedyncze dotknięcie oraz uruchomiono test interfejsu dostępności Androida. Nie dodano żadnych uprawnień do APK.
+- **62 zrzutów interfejsu** w testach z danymi demonstracyjnymi. Zestaw obejmuje 32 kombinacje wyglądu ikon. Zmienna godzina i bateria mogą różnić się między uruchomieniami.
+- **APK na Androida 12+** ma podpis v2, wyrównanie do stron 16 KB i certyfikat zgodny z wydaniami 0.1.0–0.4.0 z tego środowiska. Lint w trybie offline zakończył się bez uwag. Instalacja aktualizacji na telefonie wymaga osobnego sprawdzenia.
+
+## Zmiany w 0.4.1
+
+| Zadanie | Wynik lokalny | Co wymaga urządzenia |
+|---|---|---|
+| T24 | Zmiana systemowych marginesów w trakcie pracy, panel otwierany przyciskiem oraz gestem, automatyka jasności, przywrócenie jasności systemowej i zmiana zakresu głośności po przejściu między USB i Bluetooth. Przy stałej głośności suwak znika. | Nawigacja przyciskami w One UI, jasność pod wpływem oświetlenia i rzeczywiste urządzenia audio. |
+| T27 | Odliczanie odtworzone w drugim procesie usługi przed utworzeniem pulpitu. Ukrycie gestem lub przez system pozostaje w mocy do powrotu do Lumy. Odwołanie zgody wyłącza nakładkę. Akcja odtwarzacza wymaga ważnej sesji i dotknięcia. | Polityka nakładek w chronionych oknach i zachowanie w trybie PiP. |
+| T32 | Po wygaszeniu ekranu znikają alerty, okno i sesje. Wybudzenie za blokadą nie ujawnia danych. Po powrocie z aparatu i ustawień otwartych z Lumy zachowano poprzednią stronę. | Wybudzenie na Samsungu, PIN, biometria, aparat z blokady i PiP. |
+| T35 | Przywracanie z kopii po potwierdzeniu, anulowanie, uszkodzone pliki, ograniczenie ruchu, tekst 150%, odłączenie źródeł i cofnięcie zgód. Test odczytał nazwy przycisków i ich elementów podrzędnych przez AccessibilityNodeProvider. Po przeniesieniu etykiety wyspy na jej przycisk otworzył narzędzia, zamknął je, zmienił stronę i przeszedł z aktywnego minutnika do ustawień odzyskiwania bez przesunięć i przytrzymań. | Faktyczny odsłuch w TalkBack, powiększenie obrazu i powrót do One UI. |
+| T38 | Mapa trzech stref, anulowanie, trwałość ustawień, odrzucenie niewłaściwych danych importu i 96 wariantów geometrii. Próby z asymetrycznymi krawędziami oraz dolnym paskiem 48 dp. | Pomiar stref zastrzeżonych przez One UI przy różnych ustawieniach czułości gestu Wstecz. |
+
+**T34** pozostaje otwarte. W logach symulacji wystąpiły wolne klatki. Sześć testów skryptu pomiarowego na danych syntetycznych zaliczono oddzielnie od testów aplikacji. Brakuje pomiarów sprzętowych. Wartości z komputera nie pozwalają wyliczyć płynności telefonu.
+
+## Powtórzenie prób
+
+```sh
+./gradlew clean assembleDebug testDebugUnitTest lintDebug
+qa/timer-restart.sh
+qa/widget-restart.sh
+python -B -m unittest discover -s qa -p 'test_metrics.py'
+```
+
+Dwa skrypty restartu wykonują po dwie oddzielne sesje Gradle. Raporty testów Gradle w tym samym katalogu są zastępowane przy następnym przebiegu. Użyto JDK 21, narzędzi Android SDK 36.0.0, platformy 37.0 i Robolectric 4.18.1. W trybie offline potrzebna jest lokalna pamięć zależności.
+
+---
 
 # Raport prób Luma 0.4.0 (4)
 

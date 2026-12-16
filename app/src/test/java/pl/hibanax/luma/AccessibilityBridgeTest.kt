@@ -4,6 +4,7 @@ import android.accessibilityservice.AccessibilityServiceInfo
 import android.view.ViewGroup
 import android.view.accessibility.AccessibilityManager
 import android.view.accessibility.AccessibilityNodeInfo
+import androidx.compose.ui.semantics.SemanticsNode
 import androidx.compose.ui.test.*
 import androidx.core.view.descendants
 import org.junit.Assert.*
@@ -21,6 +22,11 @@ import org.robolectric.annotation.GraphicsMode
 class AccessibilityBridgeTest : HomeFixture() {
     private fun perform(node: SemanticsNodeInteraction, label: String? = null) {
         val id = node.fetchSemanticsNode().id
+        // Compose merges icon and text labels for tests. Android can expose them as
+        // separate virtual children of the clickable node.
+        val unmerged =
+            ui.onNode(SemanticsMatcher("control $id") { it.id == id }, useUnmergedTree = true)
+                .fetchSemanticsNode()
         ui.runOnIdle {
             val root = home.window.decorView as ViewGroup
             val provider =
@@ -32,7 +38,17 @@ class AccessibilityBridgeTest : HomeFixture() {
             val info = requireNotNull(provider.createAccessibilityNodeInfo(id))
             assertTrue(info.isEnabled)
             assertTrue(info.isVisibleToUser)
-            assertTrue(!info.contentDescription.isNullOrBlank() || !info.text.isNullOrBlank())
+            fun hasSpokenLabel(item: SemanticsNode): Boolean {
+                val native = provider.createAccessibilityNodeInfo(item.id)
+                if (
+                    native != null &&
+                        native.isVisibleToUser &&
+                        (!native.contentDescription.isNullOrBlank() || !native.text.isNullOrBlank())
+                )
+                    return true
+                return item.children.any(::hasSpokenLabel)
+            }
+            assertTrue("Missing accessible name for $id", hasSpokenLabel(unmerged))
             val action =
                 info.actionList.single {
                     if (label == null) it.id == AccessibilityNodeInfo.ACTION_CLICK

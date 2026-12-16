@@ -24,6 +24,7 @@ import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.*
 import androidx.compose.ui.text.style.*
 import androidx.compose.ui.unit.*
+import androidx.core.graphics.get
 import androidx.core.net.toUri
 import kotlin.math.*
 import kotlinx.coroutines.launch
@@ -219,8 +220,24 @@ fun HomeActivity.TileView(tile: Tile, icon: Dp, maxWidth: Dp, maxHeight: Dp) {
                 )
         }
     }
+    fun stepCard(by: Int): Boolean {
+        val current = state.tiles.firstOrNull { it.id == tile.id } ?: return false
+        if (editing || current.cards.size <= 1) return false
+        val index = Math.floorMod(current.index + by, current.cards.size)
+        save(state.replace(current.copy(index = index)))
+        return true
+    }
     val events =
-        if (provider != null && !editing) Modifier
+        if (provider != null && !editing)
+            Modifier.semantics {
+                customActions =
+                    listOf(
+                        CustomAccessibilityAction("Opcje widżetu $label") {
+                            menu()
+                            true
+                        }
+                    )
+            }
         else
             Modifier.combinedClickable(
                     role = Role.Button,
@@ -228,7 +245,17 @@ fun HomeActivity.TileView(tile: Tile, icon: Dp, maxWidth: Dp, maxHeight: Dp) {
                     onLongClickLabel = "Opcje",
                     onLongClick = ::menu,
                 )
-                .semantics(mergeDescendants = true) { contentDescription = desc }
+                .semantics(mergeDescendants = true) {
+                    contentDescription = desc
+                    if (!editing && tile.cards.size > 1) {
+                        stateDescription = "Karta ${tile.index + 1} z ${tile.cards.size}"
+                        customActions =
+                            listOf(
+                                CustomAccessibilityAction("Następna karta") { stepCard(1) },
+                                CustomAccessibilityAction("Poprzednia karta") { stepCard(-1) },
+                            )
+                    }
+                }
     val stack =
         if (tile.cards.size <= 1 || editing) Modifier
         else
@@ -238,9 +265,7 @@ fun HomeActivity.TileView(tile: Tile, icon: Dp, maxWidth: Dp, maxHeight: Dp) {
                     onDragStart = { dy = 0f },
                     onDragEnd = {
                         if (abs(dy) > 24.dp.toPx()) {
-                            val index =
-                                Math.floorMod(tile.index + if (dy > 0) -1 else 1, tile.cards.size)
-                            save(state.replace(tile.copy(index = index)))
+                            stepCard(if (dy > 0) -1 else 1)
                         }
                     },
                 ) { e, y ->
@@ -289,15 +314,11 @@ fun HomeActivity.TileView(tile: Tile, icon: Dp, maxWidth: Dp, maxHeight: Dp) {
                 }
             }
             if (show)
-                Text(
+                WallpaperCaption(
                     label,
                     Modifier.testTag("label-" + tile.id)
                         .padding(top = 2.dp, start = 1.dp, end = 1.dp)
                         .clearAndSetSemantics {},
-                    style = captionStyle,
-                    lineHeight = 15.sp,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
                 )
         }
         if (editing) {
@@ -318,4 +339,58 @@ fun HomeActivity.TileView(tile: Tile, icon: Dp, maxWidth: Dp, maxHeight: Dp) {
             }
         }
     }
+}
+
+// Sample the actual cropped wallpaper at the label, independently of the icon palette.
+// The cached thumbnail smooths fine detail, so a single bright pixel cannot flip the text.
+internal fun Backdrop.darkCaption(x: Float, y: Float, radius: Float): Boolean {
+    val row = (y * frosted.height).toInt().coerceIn(0, frosted.height - 1)
+    val scrim = 1f - .14f * abs(2f * y - 1f).coerceIn(0f, 1f)
+    var light = 0
+    for (i in -2..2) {
+        val col = ((x + radius * i / 2f) * frosted.width).toInt().coerceIn(0, frosted.width - 1)
+        val c = Color(frosted[col, row])
+        val background = Color(c.red * scrim, c.green * scrim, c.blue * scrim).luminance()
+        val darkContrast = (background + .05f) / (Ink.luminance() + .05f)
+        val lightContrast = 1.05f / (background + .05f)
+        if (darkContrast > lightContrast) light++
+    }
+    return light >= 3
+}
+
+@Composable
+internal fun WallpaperCaption(label: String, modifier: Modifier) {
+    val backdrop = LocalBackdrop.current
+    val screen = LocalDisplay.current
+    val tone = LocalLook.current.captions
+    var dark by remember(backdrop, screen, tone) { mutableStateOf(tone == Tone.Dark) }
+    val sample =
+        if (tone != Tone.Auto || backdrop == null) Modifier
+        else
+            Modifier.onGloballyPositioned { layout ->
+                val area = layout.boundsInRoot()
+                if (!area.isEmpty) {
+                    dark =
+                        backdrop.darkCaption(
+                            area.center.x / screen.width,
+                            area.center.y / screen.height,
+                            area.width / (2f * screen.width),
+                        )
+                }
+            }
+    Text(
+        label,
+        modifier.then(sample),
+        style =
+            if (dark)
+                captionStyle.copy(
+                    color = Ink,
+                    shadow =
+                        Shadow(White.copy(.58f), androidx.compose.ui.geometry.Offset(0f, 1f), 3f),
+                )
+            else captionStyle,
+        lineHeight = 15.sp,
+        maxLines = 1,
+        overflow = TextOverflow.Ellipsis,
+    )
 }

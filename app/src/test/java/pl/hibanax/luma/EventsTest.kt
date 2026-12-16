@@ -153,7 +153,7 @@ class EventsTest {
         assertEquals(3, Live.alerts.size)
         assertTrue(Live.alerts.all { it.body == null })
         allow("demo.chat", reveal = true)
-        service.hide(local.key)
+        service.hide(Live.alerts.first { it.key == local.key })
         assertEquals(3, service.activeNotifications.size)
         assertEquals(2, Live.alerts.size)
         assertNotNull(Live.alerts.first().body)
@@ -169,6 +169,22 @@ class EventsTest {
         service.onListenerDisconnected()
         service.onListenerConnected()
         assertEquals(local.key, Live.alerts.single().key)
+    }
+
+    @Test
+    fun staleOptionsCannotHideOrRemoveAReplacementWithTheSameKey() {
+        val first = notice(service, 4, time = 10)
+        notes.addActiveNotification(first)
+        service.read()
+        val stale = Live.alerts.single()
+        // The shadow appends duplicate keys instead of replacing the existing entry.
+        service.cancelNotification(first.key)
+        notes.addActiveNotification(notice(service, 4, time = 20))
+        service.hide(stale)
+        service.remove(stale)
+        shadowOf(Looper.getMainLooper()).idle()
+        assertEquals(20L, Live.alerts.single().time)
+        assertEquals(20L, service.activeNotifications.single().postTime)
     }
 
     @Test

@@ -460,6 +460,18 @@ class HomeTest {
                 home.state.tiles.filter { it.page == TODAY },
             )
         }
+        fun switchCard(from: String, action: String) {
+            val node = ui.onNodeWithContentDescription("Widżet $from")
+            val actions =
+                node
+                    .fetchSemanticsNode()
+                    .config[androidx.compose.ui.semantics.SemanticsActions.CustomActions]
+            ui.runOnIdle { assertTrue(actions.single { it.label == action }.action()) }
+        }
+        switchCard("Zegar", "Następna karta")
+        ui.onNodeWithContentDescription("Widżet Kalendarz")
+            .assert(hasStateDescription("Karta 1 z 2"))
+        switchCard("Kalendarz", "Poprzednia karta")
         ui.onNodeWithContentDescription("Widżet Zegar").performTouchInput { swipeUp() }
         ui.onNodeWithContentDescription("Widżet Kalendarz").assertIsDisplayed()
         ui.onRoot().performTouchInput { swipeRight() }
@@ -682,7 +694,14 @@ class HomeTest {
         val edited = home.state
         ui.activityRule.scenario.recreate()
         ui.waitUntil(7500) { !home.loading }
-        ui.runOnIdle { assertEquals(edited, home.state) }
+        ui.runOnIdle {
+            assertEquals(edited, home.state)
+            System.getenv("LUMA_RESTART_DIR")?.let { dir ->
+                assertEquals(edited, LayoutStore(home.filesDir).load())
+                File(home.filesDir, "layout.json").copyTo(File(dir, "layout.json"))
+                File(dir, "writer.pid").writeText(ProcessHandle.current().pid().toString())
+            }
+        }
     }
 
     @Test
@@ -912,7 +931,17 @@ class HomeTest {
             ui.onNodeWithText("Stosy").performClick()
             ui.onNodeWithText("Rozwiń • 2").performClick()
             capture("alerts")
-            ui.onNodeWithText("Projekt • spotkanie").performTouchInput { swipeLeft() }
+            val item = ui.onNodeWithText("Projekt • spotkanie")
+            item.performTouchInput {
+                down(center)
+                moveBy(androidx.compose.ui.geometry.Offset(-175f, 0f))
+                moveBy(androidx.compose.ui.geometry.Offset(163f, 0f))
+                up()
+            }
+            ui.onNodeWithText("Ukryj w Luma").assertDoesNotExist()
+            item.performTouchInput { swipeLeft() }
+            ui.onNodeWithText("Usuń z telefonu").assertIsDisplayed()
+            capture("alert-actions")
             ui.onNodeWithText("Ukryj w Luma").performClick()
             ui.onNodeWithText("Zwiń • 2").assertDoesNotExist()
             ui.onNodeWithText("Projekt • spotkanie").assertDoesNotExist()
@@ -1229,5 +1258,237 @@ class HomeTest {
         }
         ui.onNodeWithContentDescription("Zamknij").performClick()
         ui.onNodeWithText("Szukaj").assertIsDisplayed()
+    }
+
+    @Test
+    fun pageHandlePreviewsOnlyVisiblePagesAndCommitsOnRelease() {
+        preview()
+        val original = home.state
+        val second = original.pages[1]
+        ui.runOnIdle {
+            home.save(
+                original
+                    .copy(pages = listOf(original.current, "hidden", second))
+                    .update(original.profile.copy(hidden = setOf("hidden")))
+            )
+        }
+        val handle = ui.onNodeWithTag("page-handle")
+        handle.assert(hasStateDescription("Strona 1 z 2"))
+        fun pull() {
+            handle.performTouchInput {
+                down(center)
+                moveBy(androidx.compose.ui.geometry.Offset(95f, 0f), 55)
+                moveBy(androidx.compose.ui.geometry.Offset(50f, 0f), 55)
+            }
+        }
+        pull()
+        handle.assert(hasStateDescription("Strona 2 z 2"))
+        capture("page-preview")
+        ui.runOnIdle { assertEquals(original.current, LayoutStore(home.filesDir).load().current) }
+        ui.onRoot().performTouchInput { cancel() }
+        handle.assert(hasStateDescription("Strona 1 z 2"))
+        pull()
+        ui.onRoot().performTouchInput { up() }
+        ui.runOnIdle {
+            assertEquals(second, home.state.current)
+            assertEquals(second, LayoutStore(home.filesDir).load().current)
+            assertEquals(original.tiles, home.state.tiles)
+            assertNull(home.layer)
+        }
+        ui.activityRule.scenario.recreate()
+        ui.waitUntil(7500) { !home.loading }
+        handle.assert(hasStateDescription("Strona 2 z 2"))
+        val actions =
+            handle
+                .fetchSemanticsNode()
+                .config[androidx.compose.ui.semantics.SemanticsActions.CustomActions]
+        ui.runOnIdle { assertTrue(actions.single { it.label == "Poprzednia strona" }.action()) }
+        handle.assert(hasStateDescription("Strona 1 z 2"))
+        ui.onNodeWithText("Szukaj").performClick()
+        ui.runOnIdle { assertEquals(Screen.Search, home.layer?.screen) }
+    }
+
+    @Test
+    fun reversingOrCancellingAPullLeavesTheDesktopUntouched() {
+        preview()
+        val saved = home.state
+        val launch = shadowOf(home).peekNextStartedActivityForResult()
+        for (x in listOf(.19f, .82f, .50f)) {
+            ui.onRoot().performTouchInput {
+                val point = androidx.compose.ui.geometry.Offset(width * x, height * .054f)
+                down(point)
+                moveTo(point.copy(y = point.y + 35f))
+                moveTo(point.copy(y = point.y + 176f))
+                moveTo(point.copy(y = point.y + 24f))
+                up()
+            }
+            ui.runOnIdle { assertNull(home.layer) }
+        }
+        ui.onRoot().performTouchInput {
+            down(center)
+            moveBy(androidx.compose.ui.geometry.Offset(0f, 160f))
+            cancel()
+        }
+        ui.runOnIdle {
+            assertNull(home.layer)
+            assertEquals(saved, home.state)
+            assertEquals(launch, shadowOf(home).peekNextStartedActivityForResult())
+        }
+        ui.onNodeWithTag("panel-pull", true).assertDoesNotExist()
+    }
+
+    @Test
+    fun homeDuringPagePreviewReturnsToTheCommittedPageInTheSameActivity() {
+        preview()
+        val original = home
+        val before = home.state
+        ui.onNodeWithTag("page-handle").performTouchInput {
+            down(center)
+            moveBy(androidx.compose.ui.geometry.Offset(130f, 0f))
+        }
+        ui.onNodeWithTag("page-handle").assert(hasStateDescription("Strona 2 z 2"))
+        ui.runOnIdle {
+            androidx.test.platform.app.InstrumentationRegistry.getInstrumentation()
+                .callActivityOnNewIntent(
+                    home,
+                    android.content
+                        .Intent(android.content.Intent.ACTION_MAIN)
+                        .addCategory(android.content.Intent.CATEGORY_HOME),
+                )
+        }
+        ui.onRoot().performTouchInput { up() }
+        ui.onNodeWithTag("page-handle").assert(hasStateDescription("Strona 1 z 2"))
+        ui.runOnIdle {
+            assertSame(original, home)
+            assertEquals(before, home.state)
+            assertNull(home.layer)
+        }
+        ui.onRoot().performTouchInput { swipeLeft() }
+        ui.runOnIdle { assertEquals(before.pages[1], home.state.current) }
+    }
+
+    @Test
+    fun accessibleCornersAndReducedEffectsAreSavedPerProfile() {
+        preview()
+        ui.onNodeWithTag("corner-Powiadomienia", true).assertDoesNotExist()
+        ui.onNodeWithContentDescription("Ustawienia Luma").performClick()
+        ui.onNodeWithText("Wygląd i szkło").performScrollTo().performClick()
+        ui.onNodeWithText("Ciemne").performScrollTo().performClick()
+        ui.onNodeWithText("Pokaż skróty w rogach").performScrollTo().assertIsOff().performClick()
+        ui.onNodeWithText("Ogranicz ruch").performScrollTo().assertIsOff().performClick()
+        ui.onNodeWithText("Ogranicz przezroczystość").performScrollTo().performClick()
+        ui.onNodeWithContentDescription("Zapisz").performClick()
+        ui.onNodeWithTag("corner-Powiadomienia", true).assertIsDisplayed()
+        ui.onNodeWithTag("corner-Narzędzia", true).assertIsDisplayed()
+        ui.onNodeWithContentDescription("Powiadomienia")
+            .assertHeightIsAtLeast(androidx.compose.ui.unit.Dp(48f))
+        capture("corners")
+        ui.activityRule.scenario.recreate()
+        ui.waitUntil(7500) { !home.loading }
+        ui.runOnIdle {
+            assertEquals(
+                Look(solid = true, still = true, panelButtons = true, captions = Tone.Dark),
+                home.look,
+            )
+            assertFalse(Profile().look.panelButtons)
+        }
+        ui.onNodeWithContentDescription("Narzędzia").performTouchInput { click() }
+        ui.onNodeWithTag("panel-paper", true).assertDoesNotExist()
+        ui.onNodeWithContentDescription("Zamknij").performClick()
+        ui.onNodeWithContentDescription("Powiadomienia").performTouchInput { click() }
+        ui.onNodeWithText("Wybierz źródła").assertIsDisplayed()
+        ui.onRoot().performTouchInput {
+            swipe(center, center.copy(y = center.y - height * .32f), 270)
+        }
+        ui.onNodeWithText("Szukaj").assertIsDisplayed()
+    }
+
+    @Test
+    fun toolsAndBrightnessFollowTheReferenceAndGiveTheSliderPriority() {
+        preview()
+        val media =
+            mockTrack(
+                home,
+                "demo.radio",
+                "Światła miasta",
+                true,
+                android.media.session.PlaybackState.ACTION_PAUSE or
+                    android.media.session.PlaybackState.ACTION_SKIP_TO_NEXT,
+            )
+        ui.runOnIdle { Live.publish(emptyList(), listOf(media.track()!!)) }
+        ui.onNodeWithContentDescription("Narzędzia").performClick()
+        ui.onNodeWithText("Światła miasta").assertIsDisplayed()
+        ui.onNodeWithTag("panel-paper", true).assertIsDisplayed()
+        capture("tools-music")
+        val screen = ui.onRoot().fetchSemanticsNode().boundsInRoot
+        fun frame(tag: String, x: Float, y: Float, w: Float, h: Float) {
+            val rect = ui.onNodeWithTag(tag, true).fetchSemanticsNode().boundsInRoot
+            assertEquals("$tag x", x, rect.left / screen.width, .008f)
+            assertEquals("$tag y", y, rect.top / screen.height, .008f)
+            assertEquals("$tag width", w, rect.width / screen.width, .008f)
+            assertEquals("$tag height", h, rect.height / screen.height, .008f)
+        }
+        frame("tool-Network", .094f, .152f, .387f, .177f)
+        frame("tool-Music", .519f, .152f, .387f, .177f)
+        frame("tool-Bright", .519f, .347f, .173f, .178f)
+        ui.onNodeWithTag("tool-Bright", true).performTouchInput { longClick() }
+        frame("expanded-level", .321f, .283f, .36f, .435f)
+        val level = ui.onNodeWithTag("expanded-level", true)
+        level.performTouchInput { click(center.copy(y = height * .75f)) }
+        ui.runOnIdle { assertEquals(.25f, home.device.brightness, .02f) }
+        level.performTouchInput {
+            swipe(center.copy(y = height * .8f), center.copy(y = height * .18f), 220)
+        }
+        ui.runOnIdle {
+            assertEquals(.82f, home.device.brightness, .035f)
+            assertEquals(0, home.toolGroup)
+            assertEquals(Screen.ToolDetails, home.layer?.screen)
+        }
+        ui.onNodeWithContentDescription("Zamknij").performClick()
+        ui.onNodeWithText("Światła miasta").assertIsDisplayed()
+        ui.onNodeWithContentDescription("Grupa 2").performClick()
+        ui.runOnIdle { assertEquals(1, home.toolGroup) }
+        ui.onNodeWithContentDescription("Przesuń w górę, aby zamknąć").performClick()
+        ui.onNodeWithText("Szukaj").assertIsDisplayed()
+    }
+
+    @Test
+    @Config(qualifiers = "pl-rPL-w320dp-h640dp-xhdpi")
+    fun narrowScreenKeepsToolsAndLargeVolumeReachable() {
+        preview()
+        ui.onNodeWithContentDescription("Narzędzia").performClick()
+        ui.onNodeWithTag("tool-Sound", true).performTouchInput { longClick() }
+        ui.onNodeWithTag("expanded-level", true).assertIsDisplayed()
+        ui.onNodeWithContentDescription("Zamknij").assertIsDisplayed().performClick()
+        ui.onNodeWithContentDescription("Grupa 2").performClick()
+        ui.onNodeWithContentDescription("Zamknij").performClick()
+        ui.onNodeWithText("Szukaj").assertIsDisplayed()
+    }
+
+    @Test
+    fun newAlertDuringASwipeDoesNotInheritTheOldActions() {
+        preview()
+        val pkg = Emblem.Messages.packages.first()
+        val first = Alert("chat-101", pkg, "chat", home.time, null, "Pierwsza", null, null, true)
+        val replacement = first.copy(title = "Nowsza", time = first.time + 1000, removable = false)
+        ui.runOnIdle {
+            home.prefs.edit().putStringSet("sources", setOf(pkg)).apply()
+            home.device.listener = true
+            Live.connected = true
+            Live.publish(listOf(first), emptyList())
+            home.open(Screen.Alerts)
+        }
+        ui.onNodeWithText("Pierwsza").performTouchInput {
+            down(center)
+            moveBy(androidx.compose.ui.geometry.Offset(-175f, 0f))
+        }
+        ui.runOnIdle { Live.publish(listOf(replacement), emptyList()) }
+        ui.onRoot().performTouchInput { up() }
+        ui.onNodeWithText("Nowsza").assertIsDisplayed()
+        ui.onNodeWithText("Ukryj w Luma").assertDoesNotExist()
+        ui.onNodeWithContentDescription("Opcje powiadomienia").performClick()
+        ui.onNodeWithText("Ukryj w Luma").assertIsDisplayed()
+        ui.onNodeWithText("Usuń z telefonu").assertDoesNotExist()
+        ui.runOnIdle { assertEquals(listOf(replacement), Live.alerts) }
     }
 }

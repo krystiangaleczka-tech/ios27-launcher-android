@@ -46,6 +46,8 @@ data class Look(
     val solid: Boolean = false,
     val still: Boolean = false,
     val theme: Tone = Tone.Auto,
+    val captions: Tone = Tone.Auto,
+    val panelButtons: Boolean = false,
 )
 
 @Serializable

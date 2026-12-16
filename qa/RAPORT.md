@@ -1,23 +1,34 @@
-# Raport prób Luma 0.3.0 (3)
+# Raport prób Luma 0.4.0 (4)
 
 Kompilacja testowa na Androida 12 lub nowszego, docelowy Android 17. Ocena dotyczy 49-stronicowego planu v2 oraz prób lokalnych. Odbiór na Galaxy S26 Ultra, porównanie obrazu i ruchu z iPhone’em oraz pomiary wydajności nadal wymagają sprzętu.
 
 ## Wynik
 
-- **29 z 42 zadań** ma sprawdzalny rezultat w tej wersji, 6 jest w toku, 7 serii prób czeka na rozpoczęcie. Do grupy wykonanej lokalnie doszły T05, T06, T18, T21, T25, T26, T31 i T42. [Pełna lista i ograniczenia](STAN.txt).
-- **56 testów przeszło**. Nie pominięto żadnego. 26 scenariuszy interfejsu, 14 testów układu, 7 powiadomień i multimediów, 4 hosta widżetów, 3 dopasowania ikon, 1 latarki i 1 odzyskania pliku. Zrzuty przedstawiają testowy katalog aplikacji, sesje i powiadomienia z danymi demonstracyjnymi. W APK użytkownik zobaczy własne aplikacje.
-- **Środowisko**. JDK 21, Gradle 9.3.1, AGP 9.1.1, Android SDK 37.0, Robolectric 4.18.1, grafika natywna. Ekran testowy 412 × 915 dp (824 × 1830 px) oraz próba kapsuły przy 320 × 720 dp. Po zmianach wyglądu `assembleDebug`, `testDebugUnitTest` i `lintDebug` uruchomiono z dostępem do sieci, z lustrem Maven Central. Lint: 0 błędów i 6 ostrzeżeń, wszystkie o nowszych wersjach Gradle i bibliotek, bez uwag do kodu.
-- **Pakiet**. APK przeszedł weryfikację podpisu v2 i wyrównania plików do stron 16 KB. Ten sam certyfikat testowy co w 0.1.0 i 0.2.0, identyfikator `pl.hibanax.luma`, kod wersji 3. Instalacja aktualizacji na telefonie pozostaje do sprawdzenia. Własne kompilacje mogą mieć inny certyfikat. Klucz prywatny pozostaje poza archiwum.
+W wersji testowej można sprawdzić **31 z 42 zadań**. Cztery są w toku, a siedem serii prób wymaga sprzętu lub danych referencyjnych. [Pełna lista i ograniczenia](STAN.txt).
 
-## Wygląd według ramek planu
+Zaliczono **73 testy** bez pominięć. W zestawie są 33 scenariusze Compose, 14 testów układu, 5 geometrii i zgodności zapisu, 8 powiadomień i multimediów, 4 hosta widżetów, 3 tapety, 3 dopasowania ikon oraz po jednym teście latarki, odzyskania pliku i odtworzenia widżetów. Dodatkowy przebieg T20 powtarza dwa z tych testów w oddzielnych procesach.
 
-- **Pulpit i R01**. Zrzut `screens/home.png` nałożono na ramkę R01 (s. 4–5) w 10 prostokątach: wyspa, dwa widżety, cztery rzędy ikon, Szukaj, dock i pierwsza ikona docka. Po zmianie wszystkie elementy mieszczą się w ramkach. Wcześniej rzędy miały skok 12,65% wysokości zamiast 11,6%, a siatka zaczynała się za nisko. Test `desktopRhythmFollowsR01` pilnuje proporcji: siatka od 9,3%, rząd 11,6%, Szukaj od 80,1%, dock od 85,8% i wysokość 12,8%, ikona 16,4% szerokości.
-- **Górny pasek**. Wyspa leży na kamerze w wierszu paska stanu. Dzwonek i zębatka zniknęły z pulpitu, ich miejsce zajmują niewidoczne pola z nazwami dla TalkBack. Gesty w dół spod paska działają jak wcześniej.
-- **Wygląd**. Domyślna tapeta Perła ma neutralne, srebrno-beżowe barwy podobne do R01. Font Inter zastąpił Roboto, podpisy mają zwykłą grubość i słabszy cień.
-- **Panele**. Narzędzia bez tytułu i z jaśniejszym tłem (R23), duży suwak jasności i głośności (R26), powiadomienia z datą, zegarem i kartami na dole (R43), rozwinięta wyspa jako czarny panel od kamery (R36).
-- **Ograniczenie zrzutów**. Robolectric nie rysuje rozmycia, więc w zrzutach paneli pulpit jest ostry. Na telefonie z Androidem 12 lub nowszym tło jest rozmyte.
+Próby wykonano w Robolectric 4.18.1 z Androidem 17 i grafiką natywną. Użyto JDK 21, Gradle 9.3.1, AGP 9.1.1 i SDK 37.0. Główny ekran testowy ma 412 × 915 dp (824 × 1830 px). Próby małych ekranów obejmują 320 × 720 i 320 × 640 dp. Testy korzystają z demonstracyjnego katalogu, lokalnych alertów i symulowanych sesji muzyki. Zapisano 55 zrzutów.
 
-## Zmiany od wersji 0.2.0
+```sh
+qa/widget-restart.sh --offline
+./gradlew --offline clean assembleDebug testDebugUnitTest lintDebug
+```
+
+Dostęp do sieci jest potrzebny przy pierwszym pobieraniu zależności. W opisanym przebiegu korzystano z pamięci lokalnej. Lint nie zgłosił błędów ani ostrzeżeń w tym trybie. Kontrola dostępności nowszych wersji zależności wymaga połączenia z siecią.
+
+Testowy APK ma identyfikator `pl.hibanax.luma` i kod wersji 4. Sprawdzono podpis v2, wyrównanie do stron 16 KB i zgodność certyfikatu z wydaniami 0.1.0, 0.2.0 i 0.3.0 przygotowanymi w tym środowisku. Własne kompilacje mogą mieć inny certyfikat. Klucz prywatny pozostaje poza projektem. Instalacja aktualizacji na telefonie wymaga osobnego sprawdzenia.
+
+## Wyniki zmian w 0.4.0
+
+- **T08, M01 i M08** obejmują cofnięcie gestu, podgląd strony, anulowanie, ukryte strony profilu oraz wywołanie Home podczas podglądu. Ta sama instancja aktywności wraca do zapisanego układu. Następne przesunięcie działa. Ruch systemowego okna na One UI pozostaje do sprawdzenia.
+- **T20** obejmuje szybkie przewinięcia na zegarze, kalendarzu i baterii, zmianę rozmiaru kalendarza na 4 × 4 i odtworzenie układu. Skrypt [widget-restart.sh](widget-restart.sh) przenosi plik zapisu między dwoma procesami testowymi i sprawdza ich różne identyfikatory. Drugi proces tworzy HomeActivity, porównuje cały układ i sprawdza, czy nie nastąpiło przypadkowe uruchomienie. Oba procesy działają w Robolectric. Sterowanie zewnętrznymi widżetami wymaga telefonu.
+- **R01, R33–R36** obejmują proporcje siatki, dopasowanie wyspy do centralnego i przesuniętego otworu, układ przy szerokim wycięciu oraz bezpieczne miejsce na przyciski. Geometrię obliczano dla czterech rozmiarów ekranu, czterech wysokości górnego paska, trzech dolnych marginesów i dwóch rozmiarów ikon. Na telefonie trzeba zmierzyć obszar ikon systemu i wycięcie.
+- **R23 i R26** obejmują pomiar położenia łączności, muzyki oraz małego i dużego suwaka na ekranie 412 × 915 dp. Test dopuszcza 0,8 punktu procentowego różnicy względem każdej współrzędnej z planu. Sprawdzono też regulację dotknięciem i przeciągnięciem bez zmiany grupy.
+- **R43–R45** obejmują tło bez ikon, odsłanianie opcji, cofnięcie gestu oraz podmianę wiadomości w trakcie przesunięcia. Stare akcje nie usuwają ani nie ukrywają nowego wpisu o tym samym kluczu. Wpis stały ma wyłącznie akcję lokalną.
+- **T35, T38 i T39** obejmują ustawienia ruchu i przezroczystości, przyciski w rogach, akcje dostępności stron i stosów, kontrast podpisów oraz zmianę gęstości źródłowej bitmapy z 160 do 640 dpi. Przetestowano odczyt układu bez nowych pól. Odczyt głosowy TalkBack, gesty na krawędziach Samsunga i wydajność GPU pozostają otwarte.
+
+## Wcześniejsze funkcje objęte testami
 
 - **Home i katalog**. Sprawdzono odmowę i utratę roli, zachowanie dostępu do ustawień, wybór użytkownika i komponentu oraz zniknięcie wpisów po blokadzie profilu służbowego. Test przechwycił wywołania interfejsu LauncherApps. Symulowana aktualizacja zmieniła nazwę i ikonę, a wyłączenie, zawieszenie, usunięcie i ponowna instalacja zachowały pozycję skrótu.
 - **Widżety i kopia**. Sprawdzono wybór, odrzucenie obcego identyfikatora, anulowanie zgody i konfiguracji, zmianę dostawcy oraz ponowne powiązanie w tym samym polu. W przypadku zbyt dużego zapisu aplikacja zachowała poprzedni układ i powiązania. Kopia zachowuje foldery, stosy, profile i wybór ikon. Nie przenosi historii, bieżącego odliczania, zgód, zdjęć ani identyfikatorów widżetów.
@@ -30,12 +41,12 @@ Kompilacja testowa na Androida 12 lub nowszego, docelowy Android 17. Ocena dotyc
 
 | Zadania | Zrealizowane w tej wersji | Ograniczenia i kolejne próby |
 |---|---|---|
-| T01, T02, T03, T38 | Przyjęto polski układ pionowy i proporcje z PDF. Powiadomienia i narzędzia zaczynają się poniżej paska, rozwinięta wyspa na wysokości kamery. | Brak fizycznego iPhone’a 17 Pro i Galaxy S26 Ultra. Potrzebne oryginalne kadry i pomiary krawędzi One UI. |
+| T01, T02, T03, T38 | Przyjęto polski układ pionowy i proporcje z PDF. Powiadomienia i narzędzia zaczynają się poniżej paska, wyspa dostosowuje położenie do wycięcia. | Brak fizycznego iPhone’a 17 Pro i Galaxy S26 Ultra. Potrzebne oryginalne kadry i pomiary krawędzi One UI. |
 | T04, T37 | Skrypt porównuje obrazy względem szerokości, kotwicy i masek. Font Inter OFL zawiera polskie litery i cyfry o równych szerokościach. | Kontrola tożsamości po zamaskowaniu 110 px u góry dała 0 różnic na 1 417 280 pikselach. Nie jest to pomiar podobieństwa do iOS. |
 | T05–T08, T40 | Podgląd, prośba o rolę Home, powrót do ustawień, katalog według profilu i komponentu, inicjalizacja pulpitu, przewijanie, dock, biblioteka. | Interakcje z rolą i profilami sprawdzono w Robolectric. Faktyczny start obcych aplikacji, restart telefonu i zachowanie na One UI wymagają urządzenia. Aplikacja nie żąda dostępu do profilu prywatnego. |
 | T09–T12 | Edycja, foldery 3 × 3, ukrywanie i zmiana kolejności stron, lokalne wyszukiwanie, 250 operacji z kontrolą ponownego odczytu. Odtworzenie kopii po przerwanym zapisie i uszkodzeniu pliku. | Nową stronę można dodać w edytorze lub z menu skrótu. Przy brzegu przewijają się istniejące strony. Automatyczny test obejmuje utworzenie i otwarcie folderu, 10 skrótów zbadano w modelu. |
 | T13–T16, T39, T41 | Tło własne i lokalne zdjęcia, szkło z pomniejszonej próbki tła, kontrast, kolor, pipeta, tryby ikon. 32 kombinacje zrzutów. | Dla każdej próby sprawdzono szerokość 20 ikon, brak przecięć, obecność etykiet i tożsamość zapisanych pozycji. Do sprawdzenia czytelność rzeczywistych symboli i odznak oraz działanie TalkBack w One UI. Brak optycznej symulacji refrakcji. |
-| T17–T20 | Zegar, bateria, zdjęcia, kalendarz z samymi datami, strony, stosy, Dzisiaj i host Androida. Odczyt indeksu stosu po restarcie sprawdzono w modelu. | Testy hosta z symulowanym dostawcą przeszły. Potrzebne testy konfiguracji, zmiany rozmiarów i zwalniania identyfikatorów u rzeczywistych dostawców. Stosy obsługują zgodne karty własne. Brak odczytu wydarzeń kalendarza. |
+| T17–T20 | Zegar, bateria, zdjęcia, kalendarz z samymi datami, strony, stosy, Dzisiaj i host Androida. Zapis po zmianie rozmiaru odtworzono w drugim procesie testowym. | Testy hosta z symulowanym dostawcą przeszły. Potrzebne testy konfiguracji, zmiany rozmiarów i zwalniania identyfikatorów u rzeczywistych dostawców. Stosy obsługują zgodne karty własne. Brak odczytu wydarzeń kalendarza. |
 | T21–T24 | Dwie domyślne grupy kontrolek, edycja, głośność, jasność lokalna, latarka, ustawienia łączności i lokalne profile czasowe. | Narzędzia sieciowe są skrótami do Androida. Do sprawdzenia automat jasności, słuchawki, aparat i nawigacja przyciskami. Profile mają czas zakończenia, bez cyklicznego harmonogramu. |
 | T25–T28 | Filtr źródeł, ukryta treść, liczba, stosy i lista alertów, odznaki, sesje multimediów, minutnik, lokalna kapsuła oraz opcja nakładki. | Testy cofnięcia zgody i utraty połączenia przeszły w symulacji. Brak prób z rzeczywistymi dostawcami. Nakładka pokazuje skrót do minutnika lub muzyki, bez pełnego panelu sterowania. Nawigacja i połączenia mogą przekazać dostępną akcję z alertu. |
 | T29–T32 | Podgląd dwóch kadrów i zegara, skalowanie, zdjęcie systemowe po osobnym poleceniu, wynik osobno dla każdego celu. | Bez segmentacji pierwszego planu. Ostateczny ekran blokady, uwierzytelnianie, ostatnie aplikacje i PiP pozostają funkcjami One UI. Zapis tapet wymaga próby na telefonie. |

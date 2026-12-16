@@ -198,8 +198,14 @@ class AlertService : NotificationListenerService() {
         hideOverlay()
     }
 
-    fun hide(key: String) {
-        hidden.add(key)
+    fun hide(alert: Alert) {
+        read()
+        if (
+            Live.service !== this ||
+                Live.alerts.none { it.key == alert.key && it.time == alert.time }
+        )
+            return
+        hidden.add(alert.key)
         read()
     }
 

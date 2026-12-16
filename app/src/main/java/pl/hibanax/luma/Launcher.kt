@@ -100,9 +100,21 @@ fun HomeActivity.Launcher() {
                         overlay != null &&
                             overlay !in
                                 listOf(Screen.Look, Screen.Glass, Screen.PickColor, Screen.Editor)
+                    // Full-screen panels have an opaque, prefiltered backdrop. Keep the pager
+                    // mounted for Back but skip drawing and blurring the obscured desktop.
+                    val panel =
+                        overlay == Screen.Alerts ||
+                            overlay == Screen.Tools ||
+                            overlay == Screen.ToolDetails
                     Box(
                         Modifier.fillMaxSize()
-                            .then(if (blur && !style.solid) Modifier.blur(13.dp) else Modifier)
+                            .then(
+                                when {
+                                    panel -> Modifier.drawWithContent {}
+                                    blur && !style.solid -> Modifier.blur(13.dp)
+                                    else -> Modifier
+                                }
+                            )
                             .then(
                                 if (overlay != null) Modifier.clearAndSetSemantics {} else Modifier
                             )
@@ -112,20 +124,25 @@ fun HomeActivity.Launcher() {
                     if (current != null) {
                         // Keep empty space between panel controls from passing taps to the grid.
                         Box(Modifier.fillMaxSize().pointerInput(Unit) { awaitCancellation() })
-                        if (blur && image != null) {
+                        if (panel) {
+                            PanelBackdrop(image, style.solid)
+                        } else if (blur && image != null) {
                             Image(
                                 image!!.frosted.asImageBitmap(),
                                 null,
                                 Modifier.fillMaxSize(),
                                 contentScale = ContentScale.FillBounds,
-                                alpha = if (overlay == Screen.Tools || overlay == Screen.ToolDetails) .94f else .62f,
+                                alpha = .62f,
                             )
                         }
                         BackHandler { back() }
                         key(current) {
-                            val enter = remember { Animatable(if (style.still) 1f else 0f) }
-                            LaunchedEffect(Unit) {
-                                enter.animateTo(1f, tween(185, easing = LinearOutSlowInEasing))
+                            val slide = !style.still && overlay != Screen.Island
+                            val enter = remember { Animatable(if (slide) 0f else 1f) }
+                            LaunchedEffect(slide) {
+                                if (slide)
+                                    enter.animateTo(1f, tween(185, easing = LinearOutSlowInEasing))
+                                else enter.snapTo(1f)
                             }
                             Box(
                                 Modifier.fillMaxSize().graphicsLayer {
@@ -152,6 +169,29 @@ fun HomeActivity.Launcher() {
                     }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun PanelBackdrop(image: Backdrop?, solid: Boolean) {
+    Box(Modifier.fillMaxSize().background(Ink)) {
+        if (image != null && !solid) {
+            Image(
+                image.frosted.asImageBitmap(),
+                null,
+                Modifier.fillMaxSize().testTag("panel-paper"),
+                contentScale = ContentScale.FillBounds,
+                filterQuality = FilterQuality.Low,
+            )
+            Box(
+                Modifier.fillMaxSize()
+                    .background(
+                        Brush.verticalGradient(
+                            listOf(Ink.copy(.47f), Ink.copy(.22f), Ink.copy(.15f), Ink.copy(.36f))
+                        )
+                    )
+            )
         }
     }
 }
@@ -199,7 +239,9 @@ private fun HomeActivity.Desktop() {
     val pages = state.visible
     // Keep the pager's page count, keys and content on a single snapshot. Adding a
     // page (resize, restore) otherwise lets an old key lambda see the new count.
-    key(pages) { DesktopPages(pages) }
+    // A Home intent arriving mid-drag must cancel the old input stream and any
+    // pending page preview. Start on the last committed page in this profile.
+    key(pages, navigation) { DesktopPages(pages) }
 }
 
 @Composable
@@ -207,6 +249,8 @@ private fun HomeActivity.DesktopPages(pages: List<String>) {
     val pager =
         rememberPagerState(initialPage = pages.indexOf(state.current) + 1) { pages.size + 2 }
     val scope = rememberCoroutineScope()
+    var pull by remember { mutableStateOf<Pull?>(null) }
+    var scrubbing by remember { mutableStateOf(false) }
     var move by remember { mutableStateOf<Moving?>(null) }
     var grid by remember { mutableStateOf(Rect.Zero) }
     var dock by remember { mutableStateOf(Rect.Zero) }
@@ -225,12 +269,14 @@ private fun HomeActivity.DesktopPages(pages: List<String>) {
             else -> scope.launch { pager.scrollToPage(1) }
         }
     }
-    LaunchedEffect(navigation, pages) {
+    LaunchedEffect(pager) {
         pager.scrollToPage(pages.indexOf(state.current) + 1)
-        snapshotFlow { pager.settledPage }
-            .collect { n ->
-                if (move == null && !editing) pages.getOrNull(n - 1)?.let { save(state.select(it)) }
-            }
+        snapshotFlow {
+            if (move != null || editing || scrubbing || pager.isScrollInProgress) null
+            else pages.getOrNull(pager.settledPage - 1)
+        }
+            .filterNotNull()
+            .collect { save(state.select(it)) }
     }
     val drag = move
     val edge =
@@ -263,8 +309,10 @@ private fun HomeActivity.DesktopPages(pages: List<String>) {
     val frameTop = WindowInsets.safeDrawing.getTop(density)
     val frameLeft = WindowInsets.systemGestures.getLeft(density, LayoutDirection.Ltr)
     val frameRight = WindowInsets.systemGestures.getRight(density, LayoutDirection.Ltr)
+    val edges =
+        GestureBounds(frameTop, frameLeft, frameRight, WindowInsets.safeDrawing.getBottom(density))
     val surface =
-        Modifier.fillMaxSize().pointerInput(editing, pages, screen) {
+        Modifier.fillMaxSize().pointerInput(editing, pages, screen, edges) {
             if (editing) {
                 detectDragGestures(
                     onDragStart = { point ->
@@ -303,40 +351,13 @@ private fun HomeActivity.DesktopPages(pages: List<String>) {
                     }
                 }
             } else {
-                // Wait for children (notably vertical widget stacks) to claim their gesture first.
-                awaitEachGesture {
-                    val start = awaitFirstDown(requireUnconsumed = false)
-                    val p = start.position
-                    if (p.y < frameTop || p.x < frameLeft || p.x > size.width - frameRight)
-                        return@awaitEachGesture
-                    while (true) {
-                        val c =
-                            awaitPointerEvent().changes.firstOrNull { it.id == start.id } ?: break
-                        if (!c.pressed || c.isConsumed) break
-                        val delta = c.position - p
-                        if (
-                            abs(delta.x) > viewConfiguration.touchSlop &&
-                                abs(delta.x) >= abs(delta.y)
-                        )
-                            break
-                        if (delta.y < -viewConfiguration.touchSlop) break
-                        if (delta.y > 44.dp.toPx() && !pager.isScrollInProgress && layer == null) {
-                            val top = p.y < frameTop + 72.dp.toPx()
-                            val which =
-                                when {
-                                    top && p.x < size.width * .38f -> Screen.Alerts
-                                    top && p.x > size.width * .62f -> Screen.Tools
-                                    pager.currentPage in 1..pages.size -> Screen.Search
-                                    else -> null
-                                }
-                            if (which != null) {
-                                c.consume()
-                                open(which)
-                            }
-                            break
-                        }
-                    }
-                }
+                pullPanels(
+                    edges,
+                    canSearch = { pager.currentPage in 1..pages.size },
+                    busy = { pager.isScrollInProgress || layer != null || scrubbing },
+                    preview = { pull = it },
+                    release = { open(it) },
+                )
             }
         }
     Box(surface, contentAlignment = Alignment.TopCenter) {
@@ -358,7 +379,11 @@ private fun HomeActivity.DesktopPages(pages: List<String>) {
             HorizontalPager(
                 pager,
                 Modifier.fillMaxSize(),
-                userScrollEnabled = !editing,
+                userScrollEnabled = !editing && layer == null,
+                flingBehavior =
+                    if (look.still) PagerDefaults.flingBehavior(pager, snapAnimationSpec = snap())
+                    else PagerDefaults.flingBehavior(pager),
+                overscrollEffect = if (look.still) null else rememberOverscrollEffect(),
                 key = { n ->
                     when (n) {
                         0 -> TODAY
@@ -368,7 +393,10 @@ private fun HomeActivity.DesktopPages(pages: List<String>) {
                 },
             ) { n ->
                 when (n) {
-                    0 -> Box(Modifier.fillMaxSize().padding(bottom = safeBottom)) { Today(w, m.gridTop) }
+                    0 ->
+                        Box(Modifier.fillMaxSize().padding(bottom = safeBottom)) {
+                            Today(w, m.gridTop)
+                        }
                     pages.size + 1 ->
                         Box(Modifier.fillMaxSize().padding(bottom = safeBottom)) {
                             Library(w, m.gridTop - 6.dp)
@@ -431,52 +459,7 @@ private fun HomeActivity.DesktopPages(pages: List<String>) {
                     ))
                     .coerceIn(0f, 1f)
             if (fade > .01f) {
-                // A 48 dp touch target around the small R01 search pill.
-                Box(
-                    Modifier.offset(y = m.searchTop + m.searchHeight / 2 - 24.dp)
-                        .height(48.dp)
-                        .widthIn(min = 88.dp)
-                        .alpha(fade)
-                        .clickable { open(if (editing) Screen.Pages else Screen.Search) },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Row(
-                        Modifier.height(m.searchHeight)
-                            .widthIn(min = w * .2f)
-                            .glass(CircleShape, .02f, dark = false)
-                            .padding(horizontal = 12.dp),
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp, Alignment.CenterHorizontally),
-                    ) {
-                        if (editing || pager.isScrollInProgress) {
-                            repeat(pages.size.coerceAtMost(12)) { i ->
-                                Box(
-                                    Modifier.size(7.dp)
-                                        .background(
-                                            White.copy(
-                                                if (pager.currentPage == i + 1) 1f else .4f
-                                            ),
-                                            CircleShape,
-                                        )
-                                )
-                            }
-                            if (editing) Text("Strony", fontSize = 13.sp)
-                        } else {
-                            Icon(
-                                Icons.Rounded.Search,
-                                null,
-                                Modifier.size(14.dp),
-                                tint = White.copy(.86f),
-                            )
-                            Text(
-                                "Szukaj",
-                                color = White.copy(.86f),
-                                fontSize = 13.sp,
-                                style = captionStyle.copy(shadow = null),
-                            )
-                        }
-                    }
-                }
+                PageHandle(pager, pages.size, m, fade) { scrubbing = it }
                 Box(
                     Modifier.offset(y = m.dockTop)
                         .width(w * .942f)
@@ -519,13 +502,13 @@ private fun HomeActivity.DesktopPages(pages: List<String>) {
                     }
                 }
             }
-            if (editing || rescue)
-                Header(Modifier.offset(y = safeTop).width(w).height(52.dp), page)
-            else Corners(safeTop, (m.gridTop - safeTop).coerceAtMost(48.dp))
+            if (editing || rescue) Header(Modifier.offset(y = safeTop).width(w).height(52.dp), page)
+            else Corners(safeTop)
             if (loading && entries.isEmpty())
                 CircularProgressIndicator(Modifier.align(Alignment.Center), color = White)
         }
-        if (!rescue) Island(with(density) { frameTop.toDp() })
+        if (!rescue && !editing) Island(with(density) { frameTop.toDp() })
+        pull?.let { PullHint(it, with(density) { frameTop.toDp() }, look.still) }
         if (drag != null)
             Box(
                 Modifier.offset {
@@ -545,43 +528,44 @@ private fun HomeActivity.DesktopPages(pages: List<String>) {
     }
 }
 
-/**
- * Accessible second path to the panels (plan p. 33). The R01 frame shows no buttons here, so the
- * targets stay invisible below the status bar and keep their names for TalkBack.
- */
+/** Both corners stay accessible below the status bar, even when their glyphs are hidden. */
 @Composable
-private fun HomeActivity.Corners(top: Dp, height: Dp) {
-    if (height < 24.dp) return
-    Box(Modifier.fillMaxWidth()) {
-        Box(
-            Modifier.offset(y = top)
-                .size(64.dp, height)
-                .clickable(role = Role.Button) { open(Screen.Alerts) }
-                .semantics { contentDescription = "Powiadomienia" }
-        )
-        Box(
-            Modifier.align(Alignment.TopEnd)
-                .offset(y = top)
-                .size(64.dp, height)
-                .clickable(role = Role.Button) { open(Screen.Tools) }
-                .semantics { contentDescription = "Narzędzia" }
-        )
+private fun HomeActivity.Corners(top: Dp) {
+    val visible = look.panelButtons
+    Row(Modifier.fillMaxWidth().offset(y = top), horizontalArrangement = Arrangement.SpaceBetween) {
+        for (alerts in listOf(true, false)) {
+            val name = if (alerts) "Powiadomienia" else "Narzędzia"
+            Box(
+                Modifier.size(64.dp, 48.dp)
+                    .clickable(role = Role.Button) {
+                        open(if (alerts) Screen.Alerts else Screen.Tools)
+                    }
+                    .semantics { contentDescription = name },
+                contentAlignment = Alignment.Center,
+            ) {
+                if (visible) {
+                    Box(
+                        Modifier.size(34.dp).glass(CircleShape, .32f).testTag("corner-$name"),
+                        contentAlignment = Alignment.Center,
+                    ) {
+                        Icon(
+                            if (alerts) Icons.Rounded.Notifications else Icons.Rounded.Settings,
+                            null,
+                            Modifier.size(19.dp),
+                            tint = White,
+                        )
+                    }
+                }
+            }
+        }
     }
 }
 
-/**
- * The resting island sits on the front camera, in the status bar row as in R01. Android keeps
- * touches on the status bar for itself, so the touch area continues below the bar.
- */
 @Composable
 private fun HomeActivity.Island(safeTop: Dp) {
     BoxWithConstraints(Modifier.fillMaxSize()) {
         val frame = islandFrame(safeTop, maxHeight)
-        val main = capsuleWidth()
-        val reach = maxOf(frame.height, safeTop - frame.top + 24.dp)
-        Box(Modifier.offset(x = frame.x - main / 2, y = frame.top)) {
-            Capsule(main, frame.height, reach)
-        }
+        Capsule(frame, safeTop)
     }
 }
 
@@ -624,9 +608,9 @@ internal data class HomeMetrics(
 }
 
 /**
- * Proportions of reference frame R01 (plan v2, p. 4–5): widgets start at 9.3% of the screen
- * height, six rows end at 78.9%, the search pill starts at 80.1% and the dock covers 85.8–98.6%.
- * Widths follow the screen width. System bars only push the grid and the dock inwards.
+ * Proportions of reference frame R01 (plan v2, p. 4–5): widgets start at 9.3% of the screen height,
+ * six rows end at 78.9%, the search pill starts at 80.1% and the dock covers 85.8–98.6%. Widths
+ * follow the screen width. System bars only push the grid and the dock inwards.
  */
 internal fun homeMetrics(
     maxWidth: Dp,
@@ -637,7 +621,7 @@ internal fun homeMetrics(
 ): HomeMetrics {
     val h = maxHeight
     val w = minOf(maxWidth, h * .59f).coerceAtLeast(minOf(265.dp, maxWidth))
-    val gridTop = maxOf(h * .093f, safeTop + 10.dp)
+    val gridTop = maxOf(h * .093f, safeTop + 48.dp)
     val dockHeight = minOf(h * .128f, w * .29f).coerceAtLeast(50.dp)
     val dockTop = h - maxOf(h * .014f, safeBottom + 4.dp) - dockHeight
     val searchHeight = (h * .036f).coerceAtLeast(28.dp)

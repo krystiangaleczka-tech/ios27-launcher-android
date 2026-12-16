@@ -1,14 +1,14 @@
-Luma 0.3.0 (3)   /   Stan 42 zadań z planu v2
+Luma 0.4.0 (4)   /   Stan 42 zadań z planu v2
 
-Wykonane w wersji testowej  29     W toku  6     Próby do rozpoczęcia  7
+Wykonane w wersji testowej  31     W toku  4     Próby do rozpoczęcia  7
 
 Ocena według opisów zadań ze stron 39–42 planu, kodu i testów lokalnych.
 „Wykonane w wersji testowej” oznacza, że rezultat można sprawdzić w aplikacji,
 kodzie lub plikach wydania. Próby integracji systemowych przeprowadzono w symulacji.
-Od wersji 0.2.0 doszły T05, T06, T18, T21, T25, T26, T31 i T42. Odbiór na fizycznych
+Od wersji 0.3.0 doszły T08 i T20 w warunkach testowych. Odbiór na fizycznych
 urządzeniach i pomiary zgodności z iOS pozostają otwarte.
 
-WYKONANE W WERSJI TESTOWEJ (29)
+WYKONANE W WERSJI TESTOWEJ (31)
 
 T04   Powtarzalny pomiar
       Skrypt porównawczy z maską wykazał 0 różnic na 1 417 280 pikselach przy
@@ -29,6 +29,12 @@ T07   Trwała siatka i dock
       Siatka oblicza pozycje z dostępnej przestrzeni. Testy rozdzielają dock od
       pulpitu i potwierdzają odczyt zapisanego układu. Zmiany gęstości na Samsungu
       jeszcze nie sprawdzono.
+
+T08   Ruch między stronami
+      Sprawdzono ruch w obie strony, cofnięcie gestu, podgląd po przesunięciu
+      na Szukaj, pomijanie ukrytych stron i anulowanie. Home podczas podglądu
+      zachował instancję pulpitu i zapisaną stronę. Przejście systemowe po powrocie
+      z innej aplikacji na One UI wymaga telefonu.
 
 T09   Skróty i przytrzymanie
       Kliknięcie, przytrzymanie i przeciąganie mają osobne działania. Menu dopasowuje
@@ -80,6 +86,12 @@ T19   Stosy i Dzisiaj
       kartę lub wyjąć ją ze stosu. Przetestowano osobne stosy w widoku Dzisiaj i na
       pulpicie, zapis indeksu, wyodrębnienie zdjęcia i anulowanie zmian.
 
+T20   Konflikty dotyku
+      Po szybkich przesunięciach na zegarze, kalendarzu i baterii oraz zmianie
+      rozmiaru na 4 × 4 układ odtworzono w drugim procesie testowym. Brak
+      przypadkowych uruchomień. Próba dotyczy własnych widżetów w Robolectric.
+      Zewnętrzni dostawcy i restart telefonu wymagają osobnego sprawdzenia.
+
 T21   Centrum sterowania
       W symulacji sprawdzono skróty do Wi-Fi, Bluetooth, danych i trybu
       samolotowego, powrót do jasności systemowej, zakres głośności, wykrycie
@@ -120,8 +132,8 @@ T31   Integracja systemowa
       media i alerty pozostają w gestii Androida. One UI wymaga osobnej próby.
 
 T36   Pakiet próbny
-      Podpisany testowy APK 0.3.0 (3), instrukcja powrotu, opis integracji i raport.
-      Certyfikat jest zgodny z wydaniami 0.1.0 i 0.2.0. Odbiór pozostaje otwarty.
+      Podpisany testowy APK 0.4.0 (4), instrukcja powrotu, opis integracji i raport.
+      Certyfikat jest zgodny z wydaniami 0.1.0, 0.2.0 i 0.3.0. Odbiór pozostaje otwarty.
 
 T37   Font i nazewnictwo
       Projekt używa fontu Inter 4.1 z licencją OFL i własnego nazewnictwa. Inter ma
@@ -147,20 +159,11 @@ T42   Kopia i eksport układu
       w Dzisiaj. Przeniesienie między fizycznymi telefonami wymaga sprawdzenia.
 
 
-W TOKU LUB DO WERYFIKACJI (6)
+W TOKU LUB DO WERYFIKACJI (4)
 
 T01   Wersja, model i język
       Przyjęto wzorzec z planu. Brakuje danych o kompilacji i ustawieniach fizycznego
       iPhone’a.
-
-T08   Ruch między stronami
-      Test cofniętego gestu i ponownego wywołania Home na działającym pulpicie
-      przeszedł. Powrót z prawdziwej aplikacji wymaga sprawdzenia na One UI.
-
-T20   Konflikty dotyku
-      Sprawdzono szybkie przesunięcia na zegarze, kalendarzu i baterii, zmianę
-      rozmiaru do 4 × 4 i odtworzenie aktywności. Nadal potrzebne są zakończenie
-      całego procesu i próby z zewnętrznymi dostawcami.
 
 T27   Wyspa poza pulpitem
       W symulacji dodatkowe okno znika po powrocie na pulpit, obrocie do poziomu,
@@ -168,11 +171,12 @@ T27   Wyspa poza pulpitem
       utrata procesu oraz ograniczenia One UI i Androida 17 wymagają urządzenia.
 
 T35   Dostępność i odzyskanie
-      Testy objęły powiększenie, nazwy dostępności i odzyskanie pliku. Zostają
-      TalkBack na telefonie, ograniczenie ruchu, cofanie uprawnień i powrót do One UI.
+      Testy objęły powiększenie, akcje stron i stosów, ograniczenie ruchu, widoczne
+      skróty i odzyskanie pliku. Zostają TalkBack, cofnięcie uprawnień i powrót do
+      One UI na telefonie.
 
 T38   Strefy gestów One UI
-      Wyznaczono strefy w aplikacji i sprawdzono trzy gesty lokalnie. Brakuje pomiarów
+      Sprawdzono trzy strefy, ich przyciski i cofanie ruchu. Brakuje pomiarów
       na krawędziach One UI.
 
 
@@ -196,9 +200,8 @@ T32   Blokada i prywatność
       urządzeniu.
 
 T33   Porównanie obrazu i ruchu
-      Zrzut pulpitu z testu (412 × 915 dp) porównano z ramką R01 w 10 prostokątach:
-      wyspa, dwa widżety, cztery rzędy ikon, Szukaj, dock i ikona docka. Proporcje
-      pionowe sprawdza też test układu. Panele porównano wzrokowo z R23, R26, R36 i R43.
+      Testy sprawdzają geometrię R01 oraz położenie kafelków w R23 i suwaka w R26.
+      R36, R43 i R44 sprawdzono wzrokowo na danych demonstracyjnych.
       Brak porównania na dwóch urządzeniach z tymi samymi danymi i nagraniami gestów.
 
 T34   Płynność i energia

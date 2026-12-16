@@ -77,17 +77,68 @@ object Pictures {
         Canvas(image).apply {
             translate((w - src.width * scale) * p.x, (h - src.height * scale) * p.y)
             scale(scale, scale)
-            drawBitmap(src, 0f, 0f, Paint(Paint.FILTER_BITMAP_FLAG))
+            // The cached bitmap may have been created on a display with a different
+            // density. The crop above already maps pixels, so skip Android's extra DPI scaling.
+            drawBitmap(
+                src,
+                null,
+                Rect(0, 0, src.width, src.height),
+                Paint(Paint.FILTER_BITMAP_FLAG),
+            )
         }
         // A small, prefiltered texture can be sampled by all glass surfaces without capturing the
         // screen.
-        val small = image.scale(max(1, w / 6), max(1, h / 6), true)
-        val frosted = small.scale(max(2, w / 30), max(2, h / 30), true)
+        val small = image.scale(max(1, w / 4), max(1, h / 4), true)
+        val frosted = frost(small.scale(max(2, w / 9), max(2, h / 9), true))
         return Backdrop(
             if (p.blur) frosted.scale(w, h, true) else image,
             frosted,
             p.source,
         )
+    }
+
+    // Two separable box passes approximate a soft blur on a tiny copy of the wallpaper.
+    // The rolling sum keeps cost linear even on a large display. No window capture or GPU
+    // support is needed, and the result is shared by all surfaces until the wallpaper changes.
+    private fun frost(small: Bitmap): Bitmap {
+        val w = small.width
+        val h = small.height
+        val pixels = IntArray(w * h)
+        val scratch = IntArray(pixels.size)
+        small.getPixels(pixels, 0, w, 0, 0, w, h)
+        val radius = (min(w, h) / 30).coerceIn(1, 8)
+        val count = 2 * radius + 1
+        fun pass(input: IntArray, output: IntArray, across: Int, lines: Int) {
+            for (row in 0 until lines) {
+                val start = row * across
+                var red = 0
+                var green = 0
+                var blue = 0
+                fun add(x: Int, sign: Int) {
+                    val pixel = input[start + x.coerceIn(0, across - 1)]
+                    red += Color.red(pixel) * sign
+                    green += Color.green(pixel) * sign
+                    blue += Color.blue(pixel) * sign
+                }
+                for (i in -radius..radius) add(i, 1)
+                for (x in 0 until across) {
+                    // Transpose so that the next pass runs down the columns.
+                    output[x * lines + row] =
+                        Color.rgb(
+                            (red + radius) / count,
+                            (green + radius) / count,
+                            (blue + radius) / count,
+                        )
+                    add(x - radius, -1)
+                    add(x + radius + 1, 1)
+                }
+            }
+        }
+        repeat(2) {
+            pass(pixels, scratch, w, h)
+            pass(scratch, pixels, h, w)
+        }
+        return Bitmap.createBitmap(pixels, w, h, Bitmap.Config.ARGB_8888)
     }
 
     // Original palettes and Bézier contours. Generated once per background, away from the UI

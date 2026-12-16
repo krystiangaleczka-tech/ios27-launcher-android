@@ -104,7 +104,7 @@ fun HomeActivity.SettingsSheet() {
             )
         }
         Option("Raport ikon", "Warstwy monochromatyczne i zamienniki") { open(Screen.Icons) }
-        Note("Luma 0.3.0  •  kompilacja 3")
+        Note("Luma ${BuildConfig.VERSION_NAME}  •  kompilacja ${BuildConfig.VERSION_CODE}")
     }
 }
 
@@ -231,6 +231,17 @@ fun HomeActivity.Appearance(icons: Boolean) {
                 Modifier.semantics { contentDescription = "Krycie szkła" },
                 enabled = !draft.solid,
             )
+            Text("Podpisy na pulpicie")
+            Choices(listOf("Jasne", "Ciemne", "Auto"), draft.captions.ordinal) {
+                apply(draft.copy(captions = Tone.entries[it]))
+            }
+            Option(
+                "Pokaż skróty w rogach",
+                "Powiadomienia po lewej, narzędzia po prawej",
+                checked = draft.panelButtons,
+            ) {
+                apply(draft.copy(panelButtons = !draft.panelButtons))
+            }
             Option("Ogranicz przezroczystość", checked = draft.solid) {
                 apply(draft.copy(solid = !draft.solid))
             }

@@ -99,13 +99,23 @@ fun HomeActivity.Tools(p: Layer) {
     }
     val groups = (controls.map { it.group } + 0 + group).distinct().sorted()
     val nav = if (edit) (0..3).toList() else groups
-    Box(
-        Modifier.fillMaxSize().background(Color.Black.copy(.16f)).safeDrawingPadding(),
+    BoxWithConstraints(
+        Modifier.fillMaxSize().background(Color.Black.copy(.12f)).safeDrawingPadding(),
         contentAlignment = Alignment.TopCenter,
     ) {
-        Column(Modifier.widthIn(max = 530.dp).fillMaxSize().padding(14.dp)) {
+        val width = minOf(maxWidth, 530.dp)
+        val margin = maxOf(30.dp, width * .075f)
+        val inset = width * .0175f
+        val density = LocalDensity.current
+        val top =
+            with(density) {
+                val screen = LocalDisplay.current.height.toDp()
+                val status = WindowInsets.safeDrawing.getTop(this).toDp()
+                (screen * .152f - status - 100.dp - inset).coerceIn(2.dp, 52.dp)
+            }
+        Column(Modifier.width(width).fillMaxHeight().padding(top = top, bottom = 10.dp)) {
             Row(
-                Modifier.fillMaxWidth(),
+                Modifier.fillMaxWidth().padding(horizontal = 14.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -121,7 +131,7 @@ fun HomeActivity.Tools(p: Layer) {
                 Round(Icons.Rounded.Close, "Zamknij", ::back)
             }
             Row(
-                Modifier.fillMaxWidth().padding(start = 14.dp, end = 2.dp, bottom = 4.dp),
+                Modifier.fillMaxWidth().padding(start = margin + inset, end = 16.dp, bottom = 4.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
@@ -134,7 +144,7 @@ fun HomeActivity.Tools(p: Layer) {
                 )
                 Round(Icons.Rounded.Settings, "Ustawienia Luma") { open(Screen.Settings) }
             }
-            Row(Modifier.fillMaxWidth().weight(1f)) {
+            Row(Modifier.fillMaxWidth().weight(1f).padding(start = margin)) {
                 BoxWithConstraints(
                     Modifier.weight(1f)
                         .fillMaxHeight()
@@ -198,13 +208,14 @@ fun HomeActivity.Tools(p: Layer) {
                                         else IntOffset.Zero
                                     }
                                     .size(cell * item.span, cell * c.h)
-                                    .padding(5.dp)
+                                    .padding(inset)
+                                    .testTag("tool-" + tool.name)
                                     .then(
                                         if (highlight) Modifier.border(2.dp, Sky, shape)
                                         else Modifier
                                     )
                                     .then(move)
-                                    .glass(shape, if (picked) .85f else .24f)
+                                    .glass(shape, if (picked) .85f else .27f, sample = false)
                                     .then(
                                         if (tool == Tool.Flash && device.torch == true && !edit)
                                             Modifier.background(Amber, shape)
@@ -272,12 +283,13 @@ fun HomeActivity.Tools(p: Layer) {
                     }
                 }
                 Column(
-                    Modifier.width(42.dp).fillMaxHeight().pointerInput(nav) {
+                    Modifier.width(margin).fillMaxHeight().pointerInput(nav, edit) {
                         var anchor = 0f
                         detectVerticalDragGestures(onDragStart = { anchor = 0f }) { e, y ->
                             e.consume()
                             anchor += y
                             if (abs(anchor) > 44.dp.toPx()) {
+                                selected = null
                                 group =
                                     nav[
                                         (nav.indexOf(group) + anchor.sign.toInt()).coerceIn(
@@ -292,12 +304,15 @@ fun HomeActivity.Tools(p: Layer) {
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     for (n in nav) Box(
-                        Modifier.size(42.dp, 52.dp)
-                            .clickable {
+                        Modifier.size(margin, 52.dp)
+                            .clickable(role = Role.RadioButton) {
                                 group = n
                                 selected = null
                             }
-                            .semantics { contentDescription = "Grupa ${n+1}" },
+                            .semantics {
+                                contentDescription = "Grupa ${n+1}"
+                                this.selected = n == group
+                            },
                         contentAlignment = Alignment.Center,
                     ) {
                         if (n == 0)
@@ -337,19 +352,19 @@ fun HomeActivity.Tools(p: Layer) {
                 }
             }
             if (edit)
-                Pill("Dodaj narzędzie", Modifier.fillMaxWidth().padding(top = 6.dp), true) {
+                Pill(
+                    "Dodaj narzędzie",
+                    Modifier.fillMaxWidth().padding(start = 14.dp, end = 14.dp, top = 6.dp),
+                    true,
+                ) {
                     gallery = true
                 }
             else
                 Box(
-                    Modifier.fillMaxWidth().height(48.dp).pointerInput(Unit) {
-                        detectVerticalDragGestures { e, d ->
-                            if (d < 0) {
-                                e.consume()
-                                back()
-                            }
-                        }
-                    },
+                    Modifier.fillMaxWidth()
+                        .height(48.dp)
+                        .clickable(role = Role.Button) { back() }
+                        .swipeUpToClose(::back),
                     contentAlignment = Alignment.Center,
                 ) {
                     Icon(Icons.Rounded.KeyboardArrowUp, "Przesuń w górę, aby zamknąć")
@@ -416,7 +431,16 @@ private fun HomeActivity.Level(tool: Tool, mark: Boolean = true) {
     val fixed = !light && device.fixed
     Box(
         Modifier.fillMaxSize()
-            .background(White.copy(.16f))
+            .background(if (mark) White.copy(.12f) else Color.Transparent)
+            .then(
+                if (!mark && !fixed)
+                    Modifier.pointerInput(tool) {
+                        detectTapGestures { point ->
+                            adjust((1 - point.y / size.height).coerceIn(0f, 1f))
+                        }
+                    }
+                else Modifier
+            )
             .then(
                 if (fixed) Modifier
                 else
@@ -430,8 +454,10 @@ private fun HomeActivity.Level(tool: Tool, mark: Boolean = true) {
                             contentDescription =
                                 if (light) "Poziom jasności" else "Poziom głośności"
                             setProgress {
-                                adjust(it)
-                                true
+                                if (it.isFinite()) {
+                                    adjust(it.coerceIn(0f, 1f))
+                                    true
+                                } else false
                             }
                         }
                         .progressSemantics(current)
@@ -505,48 +531,61 @@ private fun HomeActivity.Expanded(tool: Tool) {
     val light = tool == Tool.Bright
     val fixed = !light && device.fixed
     val level = if (light) device.brightness else device.volume
-    Box(
+    BoxWithConstraints(
         Modifier.fillMaxSize()
-            .background(Color.Black.copy(.12f))
+            .background(Color.Black.copy(.17f))
             .pointerInput(Unit) { detectTapGestures { back() } }
-            .safeDrawingPadding()
-            .padding(vertical = 20.dp),
+            .safeDrawingPadding(),
         contentAlignment = Alignment.Center,
     ) {
+        // R26 proportions, allowing room for the label and actions on shorter screens.
+        val w = minOf(maxWidth * .36f, 184.dp)
+        val h = minOf(maxHeight * .435f, 455.dp)
+        val room = ((maxHeight - h) / 2).coerceAtLeast(130.dp)
         Column(
-            Modifier.fillMaxSize(),
+            Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            Spacer(Modifier.weight(1f))
-            ToolMark(tool, 34.dp)
-            Text(
-                if (light) "Jasność okna Luma" else device.output,
-                Modifier.padding(top = 8.dp),
-                color = White.copy(.8f),
-                fontSize = 13.sp,
-            )
-            if (!fixed)
+            Column(
+                Modifier.heightIn(min = room).padding(bottom = 18.dp),
+                horizontalAlignment = Alignment.CenterHorizontally,
+                verticalArrangement = Arrangement.Bottom,
+            ) {
+                ToolMark(tool, 36.dp)
                 Text(
-                    "${(level * 100).roundToInt()}%",
-                    style = figures.copy(letterSpacing = 0.sp),
-                    fontWeight = FontWeight.SemiBold,
-                    fontSize = 20.sp,
+                    if (light) "Jasność okna Luma" else device.output,
+                    Modifier.padding(top = 8.dp),
+                    color = White,
+                    fontSize = 14.sp,
+                    textAlign = TextAlign.Center,
                 )
-            Spacer(Modifier.height(14.dp))
+                if (!fixed)
+                    Text(
+                        "${(level * 100).roundToInt()}%",
+                        style = figures.copy(letterSpacing = 0.sp),
+                        fontWeight = FontWeight.SemiBold,
+                        fontSize = 20.sp,
+                    )
+            }
             if (!fixed)
                 Box(
-                    Modifier.width(112.dp)
-                        .height(300.dp)
-                        .clip(RoundedCornerShape(54.dp))
-                        .background(Color.Black.copy(.16f))
-                        .pointerInput(Unit) { detectTapGestures {} }
+                    Modifier.size(w, h)
+                        .testTag("expanded-level")
+                        .clip(RoundedCornerShape(w * .47f))
+                        .background(Ink.copy(.50f))
                 ) {
                     Level(tool, mark = false)
                 }
-            else Note("Urządzenie ma stałą głośność")
-            Spacer(Modifier.weight(1.3f))
+            else
+                Box(Modifier.height(h), contentAlignment = Alignment.Center) {
+                    Note("Urządzenie ma stałą głośność")
+                }
             Row(
-                Modifier.fillMaxWidth().padding(horizontal = 30.dp),
+                Modifier.widthIn(max = 480.dp)
+                    .fillMaxWidth()
+                    .heightIn(min = room)
+                    .padding(horizontal = 10.dp),
+                verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceEvenly,
             ) {
                 if (light)
@@ -568,9 +607,14 @@ private fun HomeActivity.Expanded(tool: Tool) {
 }
 
 @Composable
-private fun Action(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, name: String, onClick: () -> Unit) {
+private fun RowScope.Action(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    name: String,
+    onClick: () -> Unit,
+) {
     Column(
-        Modifier.widthIn(min = 76.dp)
+        Modifier.weight(1f)
             .clip(RoundedCornerShape(18.dp))
             .clickable(role = Role.Button, onClick = onClick)
             .semantics(mergeDescendants = true) { contentDescription = name }

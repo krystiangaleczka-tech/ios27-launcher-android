@@ -3,6 +3,7 @@ package pl.hibanax.luma
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.*
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.selection.toggleable
 import androidx.compose.foundation.shape.*
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
@@ -196,7 +197,10 @@ fun Option(
         Modifier.fillMaxWidth()
             .clip(RoundedCornerShape(20.dp))
             .background(color.copy(.085f))
-            .clickable(role = if (checked == null) Role.Button else Role.Switch, onClick = onClick)
+            .then(
+                if (checked == null) Modifier.clickable(role = Role.Button, onClick = onClick)
+                else Modifier.toggleable(checked, role = Role.Switch) { onClick() }
+            )
             .heightIn(min = 56.dp)
             .padding(horizontal = 16.dp, vertical = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
@@ -406,3 +410,17 @@ fun HomeActivity.Welcome() {
         }
     }
 }
+
+/** One upward release closes one layer. A short drag, cancellation or reversal closes none. */
+internal fun Modifier.swipeUpToClose(close: () -> Unit): Modifier =
+    pointerInput(Unit) {
+        var distance = 0f
+        detectVerticalDragGestures(
+            onDragStart = { distance = 0f },
+            onDragEnd = { if (distance < -32.dp.toPx()) close() },
+            onDragCancel = { distance = 0f },
+        ) { change, delta ->
+            change.consume()
+            distance += delta
+        }
+    }

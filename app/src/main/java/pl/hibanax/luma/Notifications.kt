@@ -2,6 +2,7 @@ package pl.hibanax.luma
 
 import android.content.Intent
 import android.provider.Settings
+import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.*
 import androidx.compose.foundation.layout.*
@@ -14,6 +15,7 @@ import androidx.compose.ui.*
 import androidx.compose.ui.draw.*
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.*
 import androidx.compose.ui.text.style.*
@@ -82,6 +84,7 @@ fun HomeActivity.Notifications(p: Layer) {
     Box(
         Modifier.fillMaxSize()
             .background(Color.Black.copy(.1f))
+            .swipeUpToClose(::back)
             .pointerInput(Unit) { detectTapGestures { back() } }
             .safeDrawingPadding()
             .padding(horizontal = 12.dp),
@@ -132,7 +135,11 @@ fun HomeActivity.Notifications(p: Layer) {
                                 .padding(14.dp),
                             verticalArrangement = Arrangement.spacedBy(8.dp),
                         ) {
-                            Text("Powiadomienia", fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
+                            Text(
+                                "Powiadomienia",
+                                fontSize = 17.sp,
+                                fontWeight = FontWeight.SemiBold,
+                            )
                             Note(
                                 "Dostęp pozwala wyświetlać aktywne alerty i sterować muzyką. Może ujawnić prywatne dane. Wybierzesz aplikacje osobno."
                             )
@@ -200,7 +207,7 @@ fun HomeActivity.Notifications(p: Layer) {
                                     }
                                     if (list.size == 1 || group in expanded)
                                         list.forEach { alert ->
-                                            key(alert.key) { AlertRow(alert, entry) }
+                                            key(alert.key, alert.time) { AlertRow(alert, entry) }
                                         }
                                 }
                             }
@@ -208,9 +215,11 @@ fun HomeActivity.Notifications(p: Layer) {
                 }
             }
             if (device.listener)
-                Box(Modifier.padding(top = 10.dp, bottom = 4.dp).pointerInput(Unit) {
-                    detectTapGestures {}
-                }) {
+                Box(
+                    Modifier.padding(top = 10.dp, bottom = 4.dp).pointerInput(Unit) {
+                        detectTapGestures {}
+                    }
+                ) {
                     Choices(listOf("Liczba", "Stosy", "Lista"), state.alertStyle) {
                         save(state.copy(alertStyle = it))
                     }
@@ -223,7 +232,7 @@ fun HomeActivity.Notifications(p: Layer) {
 @Composable
 private fun Modifier.card(): Modifier {
     val shape = RoundedCornerShape(24.dp)
-    return glass(shape, 0f).border(1.dp, White.copy(.16f), shape)
+    return glass(shape, .32f, sample = false).border(1.dp, White.copy(.16f), shape)
 }
 
 @Composable
@@ -239,31 +248,69 @@ private fun Notice(text: String) {
 
 @Composable
 private fun HomeActivity.AlertRow(alert: Alert, app: Entry?) {
-    var actions by remember { mutableStateOf(false) }
-    var drag by remember { mutableFloatStateOf(0f) }
-    Column(Modifier.fillMaxWidth().card().pointerInput(Unit) { detectTapGestures {} }) {
+    var actions by remember(alert.removable) { mutableStateOf(false) }
+    var drag by remember { mutableStateOf<Float?>(null) }
+    val resting = if (actions) 1f else 0f
+    val progress by
+        animateFloatAsState(
+            drag ?: resting,
+            if (look.still || drag != null) snap() else tween(150, easing = FastOutSlowInEasing),
+            label = "Akcje powiadomienia",
+        )
+    BoxWithConstraints(Modifier.fillMaxWidth().clip(RoundedCornerShape(24.dp))) {
+        val width = minOf(104.dp, maxWidth * .31f) * if (alert.removable) 2 else 1
+        val distance = with(LocalDensity.current) { width.toPx() }
+        val threshold = minOf(.48f, with(LocalDensity.current) { 48.dp.toPx() } / distance)
+        // Moving the card only reveals the choices. Neither action runs on release.
+        if (progress > 0f) {
+            Row(
+                Modifier.matchParentSize()
+                    .padding(start = maxWidth - width)
+                    .graphicsLayer { translationX = distance * (1f - progress) }
+                    .then(if (actions) Modifier else Modifier.clearAndSetSemantics {}),
+                horizontalArrangement = Arrangement.spacedBy(4.dp),
+            ) {
+                AlertAction("Ukryj w Luma", Ink.copy(.8f), actions) {
+                    Live.service?.hide(alert)
+                }
+                if (alert.removable) {
+                    AlertAction("Usuń z telefonu", Color(0xffbe302e), actions) {
+                        Live.service?.remove(alert)
+                    }
+                }
+            }
+        }
         Row(
             Modifier.fillMaxWidth()
-                .offset { IntOffset(drag.toInt(), 0) }
-                .pointerInput(alert.key) {
+                .padding(end = (width + 4.dp) * progress)
+                .heightIn(min = 72.dp)
+                .card()
+                .pointerInput(alert.key, distance, alert.removable) {
                     detectHorizontalDragGestures(
+                        onDragStart = { drag = progress },
                         onDragEnd = {
-                            actions = drag < -40.dp.toPx()
-                            drag = 0f
+                            val position = drag ?: resting
+                            actions =
+                                if (actions) position > 1f - threshold else position >= threshold
+                            drag = null
                         },
-                        onDragCancel = { drag = 0f },
-                    ) { e, d ->
-                        e.consume()
-                        drag = (drag + d).coerceIn(-100.dp.toPx(), 0f)
+                        onDragCancel = { drag = null },
+                    ) { change, dx ->
+                        change.consume()
+                        drag = ((drag ?: progress) - dx / distance).coerceIn(0f, 1f)
                     }
                 }
                 .combinedClickable(
+                    onClickLabel =
+                        if (actions) "Zwiń opcje"
+                        else if (alert.tap == null) "Pokaż opcje" else "Otwórz",
                     onClick = {
-                        if (alert.tap == null) actions = !actions else followAlert(alert)
+                        if (actions || alert.tap == null) actions = !actions else followAlert(alert)
                     },
+                    onLongClickLabel = "Opcje powiadomienia",
                     onLongClick = { actions = !actions },
                 )
-                .padding(12.dp),
+                .padding(start = 12.dp, end = 2.dp, top = 12.dp, bottom = 12.dp),
             verticalAlignment = Alignment.CenterVertically,
             horizontalArrangement = Arrangement.spacedBy(10.dp),
         ) {
@@ -275,40 +322,58 @@ private fun HomeActivity.AlertRow(alert: Alert, app: Entry?) {
                         Modifier.weight(1f),
                         fontWeight = FontWeight.SemiBold,
                         fontSize = 15.sp,
-                        maxLines = 2,
+                        maxLines = if (progress > .15f) 1 else 2,
+                        overflow = TextOverflow.Ellipsis,
                     )
-                    Text(
-                        ago(alert.time),
-                        Modifier.padding(start = 8.dp),
-                        fontSize = 12.sp,
-                        color = White.copy(.7f),
-                    )
+                    if (progress <= .15f)
+                        Text(
+                            ago(alert.time),
+                            Modifier.padding(start = 8.dp),
+                            fontSize = 12.sp,
+                            color = White.copy(.7f),
+                        )
                 }
                 if (alert.body != null)
                     Text(
                         alert.body,
-                        maxLines = 4,
+                        maxLines = if (progress > .15f) 1 else 4,
                         overflow = TextOverflow.Ellipsis,
                         fontSize = 15.sp,
                         lineHeight = 19.sp,
                     )
             }
-            Box(
-                Modifier.size(32.dp, 48.dp)
-                    .clickable(role = Role.Button) { actions = !actions }
-                    .semantics { contentDescription = "Opcje powiadomienia" },
-                contentAlignment = Alignment.Center,
-            ) {
-                Icon(Icons.Rounded.MoreVert, null, tint = White.copy(.6f))
-            }
+            if (progress <= .15f)
+                Box(
+                    Modifier.size(48.dp)
+                        .clickable(role = Role.Button) { actions = !actions }
+                        .semantics { contentDescription = "Opcje powiadomienia" },
+                    contentAlignment = Alignment.Center,
+                ) {
+                    Icon(Icons.Rounded.MoreVert, null, tint = White.copy(.6f))
+                }
         }
-        if (actions) {
-            Option("Ukryj w Luma", "Do ponownego połączenia usługi") {
-                Live.service?.hide(alert.key)
-            }
-            if (alert.removable)
-                Option("Usuń z telefonu", danger = true) { Live.service?.remove(alert) }
-        }
+    }
+}
+
+@Composable
+private fun RowScope.AlertAction(title: String, color: Color, enabled: Boolean, click: () -> Unit) {
+    Box(
+        Modifier.weight(1f)
+            .fillMaxHeight()
+            .clip(RoundedCornerShape(21.dp))
+            .background(color)
+            .clickable(enabled = enabled, role = Role.Button, onClick = click)
+            .padding(horizontal = 4.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Text(
+            title,
+            fontSize = 13.sp,
+            lineHeight = 16.sp,
+            fontWeight = FontWeight.SemiBold,
+            color = White,
+            textAlign = TextAlign.Center,
+        )
     }
 }
 

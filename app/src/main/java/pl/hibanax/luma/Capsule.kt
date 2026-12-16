@@ -12,7 +12,9 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.*
+import androidx.compose.ui.geometry.*
 import androidx.compose.ui.graphics.*
+import androidx.compose.ui.graphics.drawscope.clipPath
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.*
 import androidx.compose.ui.semantics.*
@@ -89,33 +91,29 @@ private fun HomeActivity.summary(item: ActivityKey) =
         is ActivityKey.Link -> item.label()
     }
 
+/** Keep the camera clear at every animation frame, including a change of priority. */
 @Composable
-fun HomeActivity.capsuleWidth(): Dp {
-    val main = activities().firstOrNull()
-    val screen = LocalDisplay.current.width / LocalDensity.current.density
-    val width by
+internal fun HomeActivity.Capsule(frame: IslandFrame, safeTop: Dp) {
+    val items = activities()
+    val main = items.firstOrNull()
+    val second = items.getOrNull(1)?.takeIf { frame.split }
+    val pill = frame.height
+    val target = frame.width(main != null, second != null)
+    val animated by
         animateDpAsState(
-            (screen * if (main == null) .317f else .47f).coerceIn(95f, 245f).dp,
+            target,
             animationSpec =
                 if (look.still) snap() else spring(stiffness = 650f, dampingRatio = .86f),
             label = "Kapsuła",
         )
-    return width
-}
-
-/**
- * The island of R01 and R33. [pill] is the visible height, [reach] the height of the touch area
- * from the top of the pill. A second activity is a detached circle on the right (R35).
- */
-@Composable
-fun HomeActivity.Capsule(width: Dp, pill: Dp, reach: Dp) {
-    val items = activities()
-    val main = items.firstOrNull()
-    val screen = LocalDisplay.current.width / LocalDensity.current.density
-    val second = items.getOrNull(1)?.takeIf { screen > 365f }
+    val width = animated.coerceIn(frame.minimum, frame.limit(second != null))
+    val reach = maxOf(pill, safeTop + 48.dp - frame.top)
     val badge = pill * .58f
     fun expand() = open(Screen.Island, if (items.isEmpty()) "" else "active")
-    Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
+    Row(
+        Modifier.absoluteOffset(x = frame.x - width / 2, y = frame.top),
+        horizontalArrangement = Arrangement.spacedBy(3.dp),
+    ) {
         val label = if (main == null) "Ustawienia Luma" else "${main.label()}, ${summary(main)}"
         Box(
             Modifier.width(width)
@@ -143,16 +141,25 @@ fun HomeActivity.Capsule(width: Dp, pill: Dp, reach: Dp) {
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 if (main != null) {
-                    Badge(main, badge)
-                    Spacer(Modifier.width(10.dp))
+                    Box(Modifier.weight(1f), contentAlignment = Alignment.CenterStart) {
+                        Badge(main, badge)
+                    }
+                    Spacer(Modifier.width(frame.gap))
+                    val text =
+                        if (main == ActivityKey.Charging) "${device.battery}%" else summary(main)
+                    val timed = main == ActivityKey.Timer
+                    val side = (width - frame.gap) / 2 - pill * .3f
+                    val clockSize = minOf(pill.value * .46f, side.value / (text.length * .65f))
                     Text(
-                        summary(main),
-                        Modifier.weight(1f, false),
+                        text,
+                        Modifier.weight(1f).clipToBounds(),
+                        textAlign = androidx.compose.ui.text.style.TextAlign.End,
                         maxLines = 1,
                         overflow = TextOverflow.Ellipsis,
                         color = main.accent(),
                         style = if (main == ActivityKey.Timer) figures else LocalTextStyle.current,
-                        fontSize = if (main == ActivityKey.Timer) (pill.value * .46f).sp else 13.sp,
+                        fontSize = if (timed) clockSize.coerceIn(9f, 19f).sp else 13.sp,
+                        lineHeight = 18.sp,
                         fontWeight = FontWeight.SemiBold,
                     )
                 }
@@ -160,7 +167,7 @@ fun HomeActivity.Capsule(width: Dp, pill: Dp, reach: Dp) {
         }
         if (second != null)
             Box(
-                Modifier.width(pill)
+                Modifier.width(48.dp)
                     .height(reach)
                     .testTag("capsule-second")
                     .combinedClickable(
@@ -267,38 +274,64 @@ fun HomeActivity.Activities(p: Layer) {
     if (finished) return
     val safeTop = with(LocalDensity.current) { WindowInsets.safeDrawing.getTop(this).toDp() }
     BoxWithConstraints(
-        Modifier.fillMaxSize()
-            .background(Color.Black.copy(.24f))
-            .pointerInput(Unit) { detectTapGestures { back() } }
+        Modifier.fillMaxSize().background(Color.Black.copy(.24f)).pointerInput(Unit) {
+            detectTapGestures { back() }
+        }
     ) {
         // R36: the black panel grows sideways and down from the island; the camera
         // zone at its top stays empty.
         val frame = islandFrame(safeTop, maxHeight)
+        val startWidth =
+            remember(frame) { frame.width(items.isNotEmpty(), items.size > 1 && frame.split) }
+        val still = look.still
+        val reveal = remember { Animatable(if (still) 1f else 0f) }
+        LaunchedEffect(still) {
+            if (still) reveal.snapTo(1f)
+            else reveal.animateTo(1f, tween(240, easing = FastOutSlowInEasing))
+        }
         Column(
             Modifier.padding(top = (frame.top - 6.dp).coerceAtLeast(0.dp))
                 .windowInsetsPadding(
-                    WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)
+                    WindowInsets.safeDrawing.only(
+                        WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom
+                    )
                 )
                 .padding(horizontal = 8.dp)
                 .align(Alignment.TopCenter)
                 .widthIn(max = 530.dp)
                 .fillMaxWidth()
                 .wrapContentHeight()
-                .clip(RoundedCornerShape(42.dp))
-                .background(Color.Black)
-                .pointerInput(Unit) { detectTapGestures {} }
-                .pointerInput(Unit) {
-                    var dy = 0f
-                    detectVerticalDragGestures(
-                        onDragStart = { dy = 0f },
-                        onDragEnd = { if (dy < -32.dp.toPx()) back() },
-                        onDragCancel = { dy = 0f },
-                    ) { e, d ->
-                        e.consume()
-                        dy += d
+                .drawWithCache {
+                    val path = Path()
+                    val original = minOf(startWidth.toPx(), size.width)
+                    val x = size.width / 2f + (frame.x - frame.screen / 2).toPx()
+                    val y = minOf(6.dp.toPx(), frame.top.toPx())
+                    val height = frame.height.toPx()
+                    val radius = 42.dp.toPx()
+                    onDrawWithContent {
+                        val t = 1f - reveal.value
+                        val left = (x - original / 2) * t
+                        val top = y * t
+                        val right = size.width + (x + original / 2 - size.width) * t
+                        val bottom = size.height + (y + height - size.height) * t
+                        val curve = CornerRadius(radius + (height / 2 - radius) * t)
+                        path.reset()
+                        path.addRoundRect(RoundRect(Rect(left, top, right, bottom), curve))
+                        clipPath(path) {
+                            drawRect(Color.Black)
+                            this@onDrawWithContent.drawContent()
+                        }
                     }
                 }
-                .padding(start = 12.dp, end = 12.dp, top = frame.height + 12.dp, bottom = 4.dp)
+                .graphicsLayer { alpha = ((reveal.value - .40f) / .60f).coerceIn(0f, 1f) }
+                .pointerInput(Unit) { detectTapGestures {} }
+                .swipeUpToClose(::back)
+                .padding(
+                    start = 12.dp,
+                    end = 12.dp,
+                    top = maxOf(frame.height + 12.dp, safeTop - frame.top + 10.dp),
+                    bottom = 4.dp,
+                )
         ) {
             Column(
                 Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
@@ -321,20 +354,78 @@ fun HomeActivity.Activities(p: Layer) {
                     Icon(Icons.Rounded.Settings, "Ustawienia Luma", tint = White.copy(.6f))
                 }
                 Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
-                    Box(
-                        Modifier.size(36.dp, 5.dp).background(White.copy(.3f), CircleShape)
-                    )
+                    Box(Modifier.size(36.dp, 5.dp).background(White.copy(.3f), CircleShape))
                 }
-                IconButton(::back) { Icon(Icons.Rounded.KeyboardArrowUp, "Zamknij", tint = White.copy(.8f)) }
+                IconButton(::back) {
+                    Icon(Icons.Rounded.KeyboardArrowUp, "Zamknij", tint = White.copy(.8f))
+                }
             }
         }
     }
 }
 
-/** Island position on this screen: the camera cut-out when Android reports it, else R01. */
-internal class IslandFrame(val x: Dp, val y: Dp, val height: Dp) {
-    val top: Dp
-        get() = y - height / 2
+/** Dimensions in window dp, including the non-interactive area reserved for the camera. */
+internal data class IslandFrame(
+    val screen: Dp,
+    val x: Dp,
+    val top: Dp,
+    val height: Dp,
+    val gap: Dp,
+) {
+    // At least 64 dp for each corner button and the status icons above it.
+    fun limit(second: Boolean): Dp =
+        (minOf(x - 64.dp, screen - x - 64.dp - if (second) 51.dp else 0.dp) * 2).coerceIn(
+            1.dp,
+            270.dp,
+        )
+
+    val minimum
+        get() = minOf(limit(false), maxOf(95.dp, gap + height * 2))
+
+    val split
+        get() = screen > 365.dp && limit(true) >= maxOf(minimum, gap + 125.dp)
+
+    fun width(active: Boolean, second: Boolean): Dp {
+        val ratio =
+            when {
+                !active -> .317f
+                second -> .47f
+                else -> .564f
+            }
+        return (screen * ratio).coerceIn(minimum, limit(second))
+    }
+}
+
+internal fun measureIsland(
+    screen: Dp,
+    height: Dp,
+    safeTop: Dp,
+    hole: DpRect?,
+): IslandFrame {
+    val middle = screen / 2
+    val nominal = (height * .042f).coerceIn(24.dp, 44.dp)
+    if (hole == null) {
+        val cy = if (safeTop > 0.dp) safeTop / 2 else height * .035f
+        val pill = ((cy - height * .012f) * 2).coerceIn(24.dp, nominal)
+        return IslandFrame(screen, middle, (cy - pill / 2).coerceAtLeast(0.dp), pill, 12.dp)
+    }
+    val cx = (hole.left + hole.right) / 2
+    val cy = (hole.top + hole.bottom) / 2
+    val gap = hole.right - hole.left + 10.dp
+    val pill = maxOf(nominal, hole.bottom - hole.top + 4.dp)
+    // An eccentric camera, wide notch or secondary display must not move actions into
+    // the clock, system indicators or screen edge. Use the row just below the status bar.
+    if (
+        gap > 58.dp ||
+            pill > 50.dp ||
+            cx !in middle - 20.dp..middle + 20.dp ||
+            minOf(cx, screen - cx) - 64.dp < gap / 2 + 56.dp ||
+            hole.bottom > safeTop + 6.dp
+    ) {
+        return IslandFrame(screen, middle, safeTop + 3.dp, minOf(nominal, 38.dp), 12.dp)
+    }
+    val top = (cy - pill / 2).coerceIn(0.dp, safeTop + 48.dp - pill)
+    return IslandFrame(screen, cx, top, pill, gap)
 }
 
 @Composable
@@ -342,17 +433,21 @@ internal fun islandFrame(safeTop: Dp, screenHeight: Dp): IslandFrame {
     val view = LocalView.current
     val density = LocalDensity.current
     val screen = LocalDisplay.current
-    val hole =
-        view.rootWindowInsets?.displayCutout?.boundingRects?.firstOrNull {
-            it.top <= 0 && it.bottom < view.height / 4
+    val cutout = view.rootWindowInsets?.displayCutout
+    return with(density) {
+        // A punch hole can start a few pixels below the top edge. Side and bottom
+        // cutouts in landscape must not be interpreted as a front camera at the top.
+        val rect =
+            cutout?.boundingRectTop?.takeUnless { it.isEmpty }
+                ?: cutout?.boundingRects?.firstOrNull {
+                    it.top.toDp() <= safeTop &&
+                        it.bottom < screen.height / 5 &&
+                        it.left > 0 &&
+                        it.right < screen.width
+                }
+        val hole = rect?.let {
+            DpRect(it.left.toDp(), it.top.toDp(), it.right.toDp(), it.bottom.toDp())
         }
-    val cy =
-        with(density) {
-            hole?.exactCenterY()?.toDp()
-                ?: if (safeTop > 0.dp) safeTop / 2 else screenHeight * .035f
-        }
-    val cx = with(density) { hole?.exactCenterX()?.toDp() ?: (screen.width / 2f).toDp() }
-    val pill =
-        (2 * (cy - screenHeight * .012f)).coerceIn(24.dp, maxOf(24.dp, screenHeight * .042f))
-    return IslandFrame(cx, cy, pill)
+        measureIsland(screen.width.toDp(), screenHeight, safeTop, hole)
+    }
 }

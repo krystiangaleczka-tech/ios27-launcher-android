@@ -1,25 +1,36 @@
 # Luma
 
-Polski ekran główny dla Androida 12 lub nowszego, opracowany według „Planu launchera iOS 27” v2 z 15 grudnia 2026 r. Wersja **0.3.0 (3)** jest kompilacją testową. Główny układ projektowano dla telefonu w pionie. [Raport testów i ograniczenia](qa/RAPORT.md) · [Stan 42 zadań](qa/STAN.txt)
+Polski ekran główny dla Androida 12 lub nowszego, opracowany według „Planu launchera iOS 27” v2 z 15 grudnia 2026 r. Wersja **0.4.0 (4)** jest kompilacją testową. Główny układ projektowano dla telefonu w pionie. [Raport testów i ograniczenia](qa/RAPORT.md) · [Stan 42 zadań](qa/STAN.txt)
 
 <p>
-  <img src="qa/screens/capsule.png" width="238" alt="Pulpit z minutnikiem i muzyką">
-  <img src="qa/screens/activities.png" width="238" alt="Przypięty odtwarzacz i odliczanie">
-  <img src="qa/screens/alerts.png" width="238" alt="Powiadomienia z rozwiniętą grupą">
+  <img src="qa/screens/home.png" width="238" alt="Pulpit z tapetą Perła i dopasowanymi podpisami">
+  <img src="qa/screens/tools-music.png" width="238" alt="Narzędzia z muzyką i dwoma suwakami">
+  <img src="qa/screens/alert-actions.png" width="238" alt="Powiadomienia z odsłoniętymi opcjami">
 </p>
 
-Zrzuty pochodzą z testów interfejsu. Telefon pokaże zainstalowane aplikacje i ich prawdziwe nazwy. W testach Robolectric pulpit pod panelami nie jest rozmyty, bo efekt rozmycia działa dopiero na telefonie.
+Zrzuty pochodzą z testów interfejsu. Po instalacji zobaczysz własne aplikacje, powiadomienia i odtwarzacze.
 
-## Wygląd według ramek z planu
+## Co wypróbować w wersji 0.4.0
 
-- **Pulpit (R01)** ma proporcje pionowe z planu: widżety od 9,3% wysokości ekranu, sześć rzędów co 11,6%, pastylka **Szukaj** od 80,1% i dock od 85,8% do 98,6%. Ikona i widżet zaczynają się u góry komórki, a podpis leży tuż pod nią. Paski systemu przesuwają tylko górę siatki i dock, szerokość ikon zostaje bez zmian.
-- **Wyspa** leży na przedniej kamerze, w wierszu paska stanu. Gdy Android nie poda wycięcia, Luma używa położenia z R01. Pulpit nie ma już dzwonka ani zębatki u góry. Ich miejsce zajmują niewidoczne pola pod paskiem systemu, z nazwami **Powiadomienia** i **Narzędzia** dla TalkBack.
-- **Tapeta Perła** jest domyślna dla nowych układów. Zapisane układy zachowują wybraną wcześniej tapetę.
-- **Font Inter** (OFL 1.1) zastępuje Roboto. Podpisy ikon mają zwykłą grubość i lekki cień. Pastylka **Szukaj** jest jasna i mała.
-- **Narzędzia (R23)** nie mają tytułu. U góry są tylko plus i krzyżyk, pod nimi stan baterii i zębatka **Ustawienia Luma**. Tło przepuszcza rozmyty pulpit, włączona latarka ma bursztynowe koło.
-- **Rozwinięta jasność i głośność (R26)** to duży suwak na środku i trzy okrągłe akcje pod nim.
-- **Powiadomienia (R43)** leżą na rozmytym pulpicie. U góry są data i duży zegar, karty z czasem w prawym górnym rogu są na dole. Wybór Liczba, Stosy i Lista jest pod kartami.
-- **Rozwinięta wyspa (R36)** to czarny panel, który zaczyna się na wysokości wyspy. Miejsce kamery zostaje puste. Zwinięcie jest na dole panelu.
+- **Przesuń palcem po „Szukaj”** w prawo do dalszych stron lub w lewo do wcześniejszych. Kropki pokazują położenie w aktywnym profilu. Puszczenie palca zatwierdza stronę. Krótkie dotknięcie otwiera wyszukiwarkę. W trybie edycji przycisk otwiera listę stron.
+- **Przeciągnij w dół pod paskiem stanu** po lewej do powiadomień lub po prawej do narzędzi. Wróć palcem do miejsca rozpoczęcia, aby zrezygnować. Aby włączyć widoczne przyciski, otwórz **Ustawienia Luma → Wygląd i szkło → Pokaż skróty w rogach**.
+- **Dopasuj podpisy** w tym samym menu. Tryb **Auto** ocenia tło pod każdym podpisem. Możesz wymusić jasny lub ciemny tekst. Wybór, widoczność przycisków i ograniczenia efektów są zapisywane w profilu.
+- **Przytrzymaj wyspę** nad pulpitem. Panel rozwija się od jej krawędzi. Przy szerokim lub bocznym wycięciu wyspa przechodzi pod pasek. Wyłączenie ruchu pomija animację rozwinięcia. Do przełączania stron i kart stosu można użyć akcji dostępności.
+- **Przesuń powiadomienie w lewo** lub dotknij trzech kropek. „Ukryj w Luma” zostawia wpis w systemie do końca połączenia z usługą. „Usuń z telefonu” wymaga dotknięcia i pojawia się tylko dla usuwalnych wpisów. Zmiana wpisu zamyka jego stare opcje.
+- **Ustaw jasność lub głośność** dotknięciem albo przeciągnięciem dużego suwaka. Zmiana jasności dotyczy okna launchera. Przycisk „Jasność telefonu” przywraca ustawienie systemowe.
+
+<p>
+  <img src="qa/screens/capsule.png" width="238" alt="Minutnik i muzyka nad pulpitem">
+  <img src="qa/screens/activities.png" width="238" alt="Przypięty odtwarzacz i odliczanie">
+  <img src="qa/screens/brightness.png" width="238" alt="Duży suwak jasności Luma">
+</p>
+
+## Wygląd według planu
+
+- **Pulpit R01** ma dwa widżety, sześć rzędów i osobny dock. Systemowe paski i obszary dotyku mogą przesunąć siatkę. Przy braku informacji o wycięciu przyjmujemy środek górnego paska.
+- **Tapeta Perła** jest domyślna dla nowych układów. Aktualizacja zachowuje dotychczasowe tło. Aby wypróbować nowe, wybierz **Ustawienia Luma → Tapety i blokada → Pulpit → Perła** i zatwierdź.
+- **Font Inter** na licencji OFL 1.1 obsługuje polskie litery i cyfry o równych szerokościach. Domyślne ikony pozostają kolorowe.
+- **Narzędzia R23, duże suwaki R26 i powiadomienia R43** korzystają ze wspólnej rozmytej kopii tapety. Pod kartami nie widać ikon pulpitu. Po włączeniu opcji **Ogranicz przezroczystość** tło jest jednolite.
 
 ## Nowości w wersji 0.3.0
 
@@ -88,6 +99,8 @@ Wymagane są JDK 21, Android SDK Platform 37.0 i Build Tools 36.0.0. Wskaż SDK 
 ```sh
 ./gradlew clean assembleDebug testDebugUnitTest lintDebug
 ```
+
+Dodatkową próbę widżetów po zamknięciu procesu uruchomisz w Bash poleceniem `qa/widget-restart.sh`. Skrypt wykonuje dwa osobne przebiegi testów. Szczegóły znajdziesz w [raporcie](qa/RAPORT.md).
 
 Na Windows użyj `gradlew.bat`. APK powstaje w `app/build/outputs/apk/debug/app-debug.apk`. Testy zapisują zrzuty w `app/build/screenshots`. W testach 26 wpisów symuluje dopasowane i nierozpoznane aplikacje. Testy używają też symulowanych profili, dostawców widżetów, alertów i odtwarzaczy. Grafiki testowe są oddzielone od 24 kolorowych ikon Luma dołączonych do APK. Test zapisuje też tabelę warstw ikon w `app/build/reports/ikony-testowe.tsv`.
 

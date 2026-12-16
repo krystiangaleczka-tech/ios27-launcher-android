@@ -115,12 +115,7 @@ fun HomeActivity.Library(width: Dp, header: Dp) {
                                     }
                                 }
                         }
-                        Text(
-                            name,
-                            style = captionStyle,
-                            modifier = Modifier.padding(top = 5.dp),
-                            maxLines = 1,
-                        )
+                        WallpaperCaption(name, Modifier.padding(top = 5.dp))
                     }
                 }
             }

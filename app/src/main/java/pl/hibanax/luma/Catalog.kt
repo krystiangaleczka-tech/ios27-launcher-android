@@ -73,7 +73,8 @@ class Catalog(private val context: Context) {
     fun load(reuse: Map<String, Entry> = emptyMap()): Map<String, Entry> {
         val shortcutsAllowed = runCatching {
             launcher.hasShortcutHostPermission()
-        }.getOrDefault(false)
+        }
+            .getOrDefault(false)
         val entries =
             launcher.profiles.filter(::usable).flatMap { user ->
                 val serial = users.getSerialNumberForUser(user)
@@ -189,23 +190,16 @@ private fun silhouette(bitmap: Bitmap): Bitmap {
 
 fun List<Entry>.favorites(): List<String> {
     val candidates = filter { it.personal }.toMutableList()
-    return listOf(
-            "dialer|phone",
-            "chrome|browser|sbrowser",
-            "messag|mms|sms",
-            "music|spotify|camera",
-            "gallery|photos",
-            "calendar",
-            "clock",
-            "camera",
-            "mail",
-            "maps",
-            "note",
-            "settings",
-        )
-        .mapNotNull { query ->
-            val hit = candidates.find { Regex(query).containsMatchIn(it.pkg) }
-            if (hit != null) candidates.remove(hit)
-            hit?.key
+    val ordered = mutableListOf<String>()
+    for (art in Emblem.entries) {
+        val pick =
+            art.packages.firstNotNullOfOrNull { pkg -> candidates.find { it.pkg == pkg } }
+                ?: if (art == Emblem.Music) candidates.find { it.pkg == "com.spotify.music" }
+                else null
+        if (pick != null) {
+            candidates.remove(pick)
+            ordered += pick.key
         }
+    }
+    return ordered
 }

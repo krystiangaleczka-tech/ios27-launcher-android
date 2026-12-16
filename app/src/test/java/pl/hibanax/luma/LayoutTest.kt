@@ -134,4 +134,38 @@ class LayoutTest {
         assertEquals(cards.first().card, restored.tiles.first { it.id == stack.id }.card)
         assertEquals(restored.tiles, restored.reconcile(apps.drop(12), emptyList()).tiles)
     }
+
+    @Test
+    fun stackReorderAndDetachKeepTheSelectedInstance() {
+        for (page in listOf("one", TODAY)) {
+            val a = Tile.card(Card.Clock, page = page)
+            val b = Tile.card(Card.Calendar, page = page, slot = 2)
+            val c = Tile.card(Card.Battery, page = page, slot = 8)
+            val start = Layout(tiles = listOf(a, b, c))
+            val joined = start.drop(b.id, page, a.slot).drop(c.id, page, a.slot).verified()
+            val stack = joined.tiles.single()
+            assertEquals(listOf(Card.Clock, Card.Calendar, Card.Battery), stack.cards)
+            val changed = stack.moveCard(0, 2).moveCard(1, 0)
+            assertEquals(listOf(Card.Battery, Card.Calendar, Card.Clock), changed.cards)
+            assertEquals(Card.Clock, changed.card)
+            val split = joined.replace(changed).separate(a.id, 1).verified()
+            val restored = decodeLayout(json.encodeToString(split).encodeToByteArray())
+            assertEquals(split, restored)
+            assertTrue(restored.tiles.all { it.page == page })
+            assertEquals(Card.Clock, restored.tiles.first { it.id == a.id }.card)
+            assertEquals(Card.Calendar, restored.tiles.first { it.id != a.id }.card)
+        }
+    }
+
+    @Test
+    fun stackKeepsPhotoWithItsOwnCard() {
+        val pic = Tile.card(Card.Photo).copy(photo = "b".repeat(64))
+        val clock = Tile.card(Card.Clock, slot = 2)
+        val stack = Layout(tiles = listOf(pic, clock)).drop(pic.id, "one", clock.slot).verified()
+        assertEquals(pic.photo, stack.tiles.single().photo)
+        assertFalse(stack.tiles.single().accepts(Tile.card(Card.Photo)))
+        val split = stack.separate(clock.id, 1).verified()
+        assertEquals(pic.photo, split.tiles.single { it.card == Card.Photo }.photo)
+        assertNull(split.tiles.single { it.card == Card.Clock }.photo)
+    }
 }

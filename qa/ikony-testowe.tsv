@@ -1,0 +1,27 @@
+Dane testowe	Identyfikator pakietu	Kolor	Warstwa monochromatyczna
+Aparat	com.sec.android.app.camera	Aparat	Dostawca
+Dyktafon	com.sec.android.app.voicenote	Dyktafon	Dostawca
+Internet	com.sec.android.app.sbrowser	Internet	Dostawca
+Kalendarz	com.samsung.android.calendar	Kalendarz	Dostawca
+Kalkulator	com.sec.android.app.popupcalculator	Kalkulator	Zamiennik
+Kontakty	com.samsung.android.app.contacts	Kontakty	Dostawca
+Książki	com.google.android.apps.books	Książki	Zamiennik
+Mapy	com.google.android.apps.maps	Mapy	Dostawca
+Muzyka	com.sec.android.app.music	Muzyka	Zamiennik
+Notatki	com.samsung.android.app.notes	Notatki	Zamiennik
+Pliki	com.sec.android.app.myfiles	Pliki	Dostawca
+Poczta	com.samsung.android.email.provider	Poczta	Dostawca
+Pogoda	com.sec.android.daemonapp	Pogoda	Dostawca
+Portfel	com.samsung.android.spay	Portfel	Zamiennik
+Radio	demo.radio	Z aplikacji	Dostawca
+Rozmowy	com.google.android.apps.tachyon	Rozmowy	Dostawca
+Sklep	com.android.vending	Sklep	Zamiennik
+Telefon	com.samsung.android.dialer	Telefon	Zamiennik
+Ustawienia	com.android.settings	Ustawienia	Dostawca
+Wiadomości	com.samsung.android.messaging	Wiadomości	Dostawca
+Wideo	com.samsung.android.videolist	Wideo	Dostawca
+Zadania	com.samsung.android.app.reminder	Zadania	Dostawca
+Zdjęcia	com.sec.android.gallery3d	Zdjęcia	Zamiennik
+Zdrowie	com.sec.android.app.shealth	Zdrowie	Dostawca
+Zegar	com.sec.android.app.clockpackage	Zegar	Dostawca
+Łódź	demo.boat	Z aplikacji	Zamiennik

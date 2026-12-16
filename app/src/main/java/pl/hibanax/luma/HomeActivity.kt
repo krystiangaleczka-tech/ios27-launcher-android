@@ -47,6 +47,8 @@ enum class Screen {
     Island,
     ConfirmImport,
     Icons,
+    PickIcon,
+    Stack,
     WidgetSize,
     Timer,
     Remove,

@@ -56,8 +56,8 @@ fun HomeActivity.Launcher() {
                     value =
                         withContext(Dispatchers.Default) {
                             runCatching {
-                                    Pictures.render(this@Launcher, paper, size.width, size.height)
-                                }
+                                Pictures.render(this@Launcher, paper, size.width, size.height)
+                            }
                                 .getOrElse {
                                     Pictures.render(this@Launcher, Paper(), size.width, size.height)
                                 }
@@ -85,6 +85,7 @@ fun HomeActivity.Launcher() {
             )
             CompositionLocalProvider(
                 LocalLook provides style,
+                LocalIconTime provides remember { { time } },
                 LocalDisplay provides size,
                 LocalBackdrop provides image,
                 LocalDim provides dark,
@@ -183,6 +184,8 @@ private fun HomeActivity.Overlay(p: Layer) {
         Screen.Timer -> Activities(p)
         Screen.ConfirmImport -> ConfirmImport()
         Screen.Icons -> IconsReport()
+        Screen.PickIcon -> PickIcon(p.key)
+        Screen.Stack -> StackEditor(p.key)
         Screen.Remove -> RemoveTile(p.key)
     }
 }
@@ -194,6 +197,13 @@ private data class Target(val page: String, val slot: Int)
 @Composable
 private fun HomeActivity.Desktop() {
     val pages = state.visible
+    // Keep the pager's page count, keys and content on a single snapshot. Adding a
+    // page (resize, restore) otherwise lets an old key lambda see the new count.
+    key(pages) { DesktopPages(pages) }
+}
+
+@Composable
+private fun HomeActivity.DesktopPages(pages: List<String>) {
     val pager =
         rememberPagerState(initialPage = pages.indexOf(state.current) + 1) { pages.size + 2 }
     val scope = rememberCoroutineScope()

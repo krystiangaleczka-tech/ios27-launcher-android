@@ -1,0 +1,189 @@
+Luma 0.2.0 (2)   /   Stan 42 zadań z planu v2
+
+Wykonane w wersji testowej  21     W toku  14     Próby do rozpoczęcia  7
+
+Ocena według opisów zadań na stronach 39–42 planu, kodu, plików wydania i wyników
+testów lokalnych. Wykonane oznacza, że opisany rezultat jest dostępny w wersji
+testowej i można go sprawdzić w kodzie, testach lub gotowych plikach. W toku obejmuje
+także funkcje czekające na wymagane sprawdzenie w systemie. Statusy dotyczą
+poszczególnych zadań. Nie przeprowadzono odbioru na urządzeniach ani oceny zgodności
+1:1.
+
+WYKONANE W WERSJI TESTOWEJ (21)
+
+T04   Powtarzalny pomiar
+      Skrypt porównawczy z maską wykazał 0 różnic na 1 417 280 pikselach przy
+      porównaniu tego samego obrazu.
+
+T07   Trwała siatka i dock
+      Siatka oblicza pozycje z dostępnej przestrzeni. Testy rozdzielają dock od
+      pulpitu i potwierdzają odczyt zapisanego układu. Zmiany gęstości na Samsungu
+      jeszcze nie sprawdzono.
+
+T09   Skróty i przytrzymanie
+      Kliknięcie, przytrzymanie i przeciąganie mają osobne działania. Menu dopasowuje
+      położenie. Usuwanie dotyczy skrótu.
+
+T10   Strony i foldery
+      Edytor obsługuje luki, kolejność stron i foldery. Testy objęły przeciąganie,
+      utworzenie i otwarcie folderu oraz wyjęcie ostatniej z 10 ikon.
+
+T11   Biblioteka i indeks
+      Są kategorie, widok A–Z i lokalne wyszukiwanie. Test odnalazł „Łódź” po wpisaniu
+      „lodz”. Aplikacja nie żąda dostępu do prywatnego profilu.
+
+T12   Stabilność zmian
+      Zaliczono 250 operacji z kontrolą zawartości i ponownym odczytem. Osobny test
+      sprawdził przerwany zapis i odzyskanie kopii.
+
+T13   Wspólna warstwa szkła
+      Wspólne szkło działa na docku, menu, panelach i przyciskach. Ma uproszczony
+      wariant. Efekt korzysta z próbki tapety.
+
+T14   Rozmiar i kolor ikon
+      Dwa rozmiary, cztery style, suwaki, pipeta, nazwy w warstwie dostępności i tekst
+      systemowy 130%. Kolorowy zestaw Luma ma 24 autorskie wzory. Rzeczywisty odczyt
+      TalkBack pozostaje w T35.
+
+T15   Regulator szkła
+      Suwak zmieniał podgląd dla 0%, 50% i 100%. Anulowanie przywróciło poprzednią
+      wartość. Po zapisie 72% odtworzenie ekranu i odczyt pliku zwróciły ten sam
+      wynik.
+
+T16   Odbiór wizualny
+      Lokalnie sprawdzono 24 kombinacje na danych testowych, po 20 ikon, dwa liczniki,
+      maski, etykiety, zapis i odtworzenie stylu. Odbiór na prawdziwych telefonach i
+      porównania z wzorcem pozostają w T33.
+
+T17   Własne widżety
+      Zaimplementowano zegar, baterię, zdjęcia i kalendarz z formatem XL. Kalendarz
+      pokazuje daty. Nie pobiera wydarzeń.
+
+T19   Stosy i Dzisiaj
+      Edytor łączy zgodne karty po przytrzymaniu i pozwala zmieniać kolejność, wybrać
+      kartę lub wyjąć ją ze stosu. Przetestowano osobne stosy w widoku Dzisiaj i na
+      pulpicie, zapis indeksu, wyodrębnienie zdjęcia i anulowanie zmian.
+
+T22   Edytor narzędzi
+      Test przeciągnął kafelek, zmienił jego rozmiar i grupę. Po ponownym otwarciu
+      widok i zapisany układ odpowiadały zmianom.
+
+T23   Profile i czas
+      Profil zmienia strony, tapetę i paletę. Test objął wygaśnięcie profilu.
+      Wyciszeniem zarządza Android.
+
+T29   Pary i kadrowanie
+      Dostępny jest podgląd pary teł, zapis kadru i komunikat o brakującym zdjęciu.
+      Zmiana systemowa to oddzielne polecenie sprawdzane w T31.
+
+T30   Podgląd zegara
+      Edytor podglądu pozwala zmieniać krój i wysokość cyfr, skróty i widoczność
+      baterii. Zawiera informację o granicach podglądu.
+
+T36   Pakiet próbny
+      Przygotowano podpisany APK 0.2.0 (2), instrukcję powrotu, opis integracji i
+      raport prób. Pakiet służy do testów. Odbiór wydania jest otwarty.
+
+T37   Font i nazewnictwo
+      Projekt używa Roboto z licencją OFL i własnego nazewnictwa. W APK nie ma grafik
+      ani fontów Apple.
+
+T39   Własna warstwa tapety
+      Własne tła zasilają szkło i pipetę. Kod obsługuje wybór zdjęcia i prywatną
+      kopię. Lokalnie sprawdzono wbudowane tapety.
+
+T40   Układ startowy
+      Testy potwierdziły układ początkowy, oddzielny dock, tworzenie stron i dodawanie
+      nowych aplikacji. Użytkownik może wyłączyć dodawanie na pulpit.
+
+T41   Ikony monochromatyczne
+      Tabelę masek wygenerowano dla 26 testowych wpisów. 17 udostępnia warstwę
+      monochromatyczną, 9 otrzymuje zamiennik. Na telefonie listę dla zainstalowanych
+      aplikacji pokaże „Raport ikon”.
+
+
+W TOKU LUB DO WERYFIKACJI (14)
+
+T01   Wersja, model i język
+      Przyjęto wzorzec z planu. Brakuje danych o kompilacji i ustawieniach fizycznego
+      iPhone’a.
+
+T05   Start i wyjście
+      Działa podgląd. Trzeba sprawdzić nadanie i utratę roli Home oraz powrót do One
+      UI na telefonie.
+
+T06   Katalog profili
+      Katalog i obsługa zmian pakietów są w kodzie. Brakuje prób z rzeczywistymi
+      profilami, instalacjami i aktualizacjami.
+
+T08   Ruch między stronami
+      Test cofniętego gestu i ponownego wywołania Home na działającym pulpicie
+      przeszedł. Powrót z prawdziwej aplikacji wymaga sprawdzenia na One UI.
+
+T18   Host dostawców
+      Jest obsługa wyboru, wiązania i konfiguracji. Trzeba sprawdzić anulowanie,
+      usunięcie dostawcy i zwalnianie identyfikatorów.
+
+T20   Konflikty dotyku
+      Sprawdzono szybkie przesunięcia na zegarze, kalendarzu i baterii, zmianę
+      rozmiaru do 4 × 4 i odtworzenie aktywności. Nadal potrzebne są zakończenie
+      całego procesu i próby z zewnętrznymi dostawcami.
+
+T21   Centrum sterowania
+      Panel i grupy są dostępne. Do sprawdzenia latarka, audio, regulacja jasności i
+      powrót z ustawień łączności na telefonie.
+
+T25   Dostęp do alertów
+      Można pominąć uprawnienie i wybrać źródła. Trzeba sprawdzić prawdziwe alerty,
+      usuwanie i cofnięcie zgody.
+
+T26   Sesje i priorytety
+      Są wspólne dane minutnika i muzyki. Brakuje prób równoczesnych źródeł i
+      brakujących akcji.
+
+T27   Wyspa poza pulpitem
+      Opcjonalna nakładka pokazuje skrót. Do sprawdzenia obrót, blokada, utrata
+      procesu oraz ograniczenia systemu.
+
+T31   Integracja systemowa
+      Kod przekazuje tapetę do Androida. Potrzebna próba zapisu na oba ekrany w One
+      UI.
+
+T35   Dostępność i odzyskanie
+      Testy objęły powiększenie, nazwy dostępności i odzyskanie pliku. Zostają
+      TalkBack na telefonie, ograniczenie ruchu, cofanie uprawnień i powrót do One UI.
+
+T38   Strefy gestów One UI
+      Wyznaczono strefy w aplikacji i sprawdzono trzy gesty lokalnie. Brakuje pomiarów
+      na krawędziach One UI.
+
+T42   Kopia i eksport układu
+      Test eksportu i importu obsłużył symulowany wybór dokumentu, anulowanie,
+      potwierdzenie i odczyt pliku. Kopia pomija identyfikatory widżetów. Przywracanie
+      u rzeczywistych dostawców wymaga drugiego urządzenia.
+
+
+PRÓBY DO ROZPOCZĘCIA (7)
+
+T02   Uzupełnienie braków
+      Brak uzupełniających nagrań referencyjnych z iPhone’a.
+
+T03   Ryzyka urządzenia
+      Brak prób roli Home, wycięcia ekranu, profili i gestów na Galaxy S26 Ultra.
+
+T24   Zgodność z One UI
+      Brak serii prób zgodności panelu z One UI i nawigacją przyciskami.
+
+T28   Próby dostawców
+      Brak prób z rzeczywistymi usługami muzycznymi, połączeniami, nawigacją i innymi
+      źródłami zdarzeń.
+
+T32   Blokada i prywatność
+      Brak testów wybudzania, biometrii, PIN-u, aparatu, PiP i powrotu do aplikacji na
+      urządzeniu.
+
+T33   Porównanie obrazu i ruchu
+      Brak porównania na dwóch urządzeniach z tymi samymi danymi i nagraniami gestów.
+
+T34   Płynność i energia
+      Brak pomiarów czasu klatek, temperatury i energii na urządzeniu.

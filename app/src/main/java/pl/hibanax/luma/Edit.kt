@@ -227,33 +227,14 @@ fun HomeActivity.TileMenu(p: Layer) {
                                 pick(tile.id)
                                 back()
                             }
-                        if (tile.cards.size > 1) {
-                            Option("Następny widżet") {
-                                save(
-                                    state.replace(
-                                        tile.copy(index = (tile.index + 1) % tile.cards.size)
-                                    )
-                                )
+                        if (
+                            !tile.host &&
+                                (tile.cards.size > 1 ||
+                                    state.tiles.any { it.page == tile.page && tile.accepts(it) })
+                        ) {
+                            Option(if (tile.cards.size > 1) "Edytuj stos" else "Połącz w stos") {
                                 back()
-                            }
-                            Option("Odwróć kolejność") {
-                                save(
-                                    state.replace(
-                                        tile.copy(
-                                            cards = tile.cards.reversed(),
-                                            index = tile.cards.lastIndex - tile.index,
-                                        )
-                                    )
-                                )
-                            }
-                            Option("Wyjmij ze stosu") {
-                                val list = tile.cards.filterIndexed { i, _ -> i != tile.index }
-                                val next =
-                                    state
-                                        .replace(tile.copy(cards = list, index = 0))
-                                        .insert(Tile.card(tile.card!!, tile.w, tile.h), tile.page)
-                                save(next)
-                                back()
+                                open(Screen.Stack, tile.id)
                             }
                         }
                     } else if (
@@ -319,18 +300,21 @@ fun HomeActivity.TileMenu(p: Layer) {
                         desktop()
                     }
                 if (app != null && (tile?.folder == null || inFolder)) {
+                    Option("Wybierz ikonę", icon = Icons.Rounded.Edit) {
+                        open(Screen.PickIcon, app.key)
+                    }
                     app.shortcuts.take(4).forEach { s ->
                         Option(s.shortLabel.toString()) { launchApp(app.key, shortcut = s.id) }
                     }
                     Option("Informacje o aplikacji", icon = Icons.Rounded.Info) {
                         runCatching {
-                                catalog.launcher.startAppDetailsActivity(
-                                    app.info.componentName,
-                                    app.info.user,
-                                    null,
-                                    null,
-                                )
-                            }
+                            catalog.launcher.startAppDetailsActivity(
+                                app.info.componentName,
+                                app.info.user,
+                                null,
+                                null,
+                            )
+                        }
                             .onFailure { message("Opcja niedostępna") }
                     }
                 }
@@ -353,5 +337,88 @@ fun HomeActivity.RemoveTile(key: String) {
             if (layer?.screen == Screen.Menu) back()
         }
         Pill("Anuluj", Modifier.fillMaxWidth(), true, ::back)
+    }
+}
+
+@Composable
+fun HomeActivity.StackEditor(key: String) {
+    val source = state.tiles.find { it.id == key } ?: return
+    var draft by remember(key) { mutableStateOf(source) }
+    var joined by remember(key) { mutableStateOf(emptySet<String>()) }
+    val others =
+        state.tiles
+            .filter { it.page == source.page && it.id !in joined && draft.accepts(it) }
+            .sortedBy { it.slot }
+    fun applyStack(position: Int? = null) {
+        val stateBeforeStackPage = state.current
+        val stateBeforeStackCount = state.pages.size
+        val updated = state.copy(tiles = state.tiles.filterNot { it.id in joined }).replace(draft)
+        val next = if (position == null) updated else updated.separate(key, position)
+        if (position != null && next == updated) {
+            message("Brak wolnego miejsca na widżet")
+            return
+        }
+        save(next)
+        back()
+        if (next.current != stateBeforeStackPage || next.pages.size > stateBeforeStackCount)
+            desktop()
+    }
+    Sheet("Edytuj stos", done = { applyStack() }) {
+        Note(if (source.page == TODAY) "Dzisiaj" else "Ekran główny")
+        draft.cards.forEachIndexed { index, card ->
+            val active = draft.index == index
+            Row(
+                Modifier.fillMaxWidth()
+                    .clip(RoundedCornerShape(18.dp))
+                    .background(LocalContentColor.current.copy(if (active) .15f else .06f))
+                    .clickable { draft = draft.copy(index = index) }
+                    .semantics { selected = active }
+                    .padding(start = 12.dp, end = 3.dp, top = 4.dp, bottom = 4.dp),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                Column(Modifier.weight(1f)) {
+                    Text(card.title, fontWeight = FontWeight.SemiBold)
+                    if (active) Note("Na wierzchu")
+                }
+                IconButton({ draft = draft.moveCard(index, index - 1) }, enabled = index > 0) {
+                    Icon(Icons.Rounded.KeyboardArrowUp, "Przenieś wyżej, pozycja ${index+1}")
+                }
+                IconButton(
+                    { draft = draft.moveCard(index, index + 1) },
+                    enabled = index < draft.cards.lastIndex,
+                ) {
+                    Icon(Icons.Rounded.KeyboardArrowDown, "Przenieś niżej, pozycja ${index+1}")
+                }
+            }
+        }
+        if (draft.cards.size > 1) {
+            Option("Odwróć kolejność") {
+                draft =
+                    draft.copy(
+                        cards = draft.cards.reversed(),
+                        index = draft.cards.lastIndex - draft.index,
+                    )
+            }
+            Option("Wyjmij ze stosu", "Zapisze zmiany i wydzieli kartę „${draft.card?.title}”") {
+                applyStack(draft.index)
+            }
+        }
+        if (others.isNotEmpty()) {
+            Section("Dołącz z tego widoku")
+            for (other in others) {
+                Option(
+                    other.cards.joinToString(" + ") { it.title },
+                    "Wiersz ${other.row+1}, kolumna ${other.column+1}",
+                    Icons.Rounded.AddCircle,
+                ) {
+                    draft =
+                        draft.copy(
+                            cards = draft.cards + other.cards,
+                            photo = draft.photo ?: other.photo,
+                        )
+                    joined = joined + other.id
+                }
+            }
+        }
     }
 }

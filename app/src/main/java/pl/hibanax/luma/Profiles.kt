@@ -117,7 +117,6 @@ fun HomeActivity.Profiles(p: Layer) {
                     name = "Praca",
                     symbol = "Praca",
                     tint = 1,
-                    look = state.profile.look.copy(style = Style.Tint, hue = 201f),
                     pairing = state.profile.pairing.copy(home = Paper("tide")),
                 )
         )

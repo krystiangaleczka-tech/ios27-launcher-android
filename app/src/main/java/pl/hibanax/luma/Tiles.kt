@@ -29,7 +29,8 @@ import kotlinx.coroutines.launch
 
 @Composable
 fun AppArt(app: Entry?, size: Dp, count: Int = 0, style: Look = LocalLook.current) {
-    val shape = RoundedCornerShape(24)
+    val shape = iconShape
+    val art = app?.let { style.emblem(it.key, it.pkg) }
     val dark = style.style == Style.Dark || style.tone.dark()
     val tinted = style.style == Style.Tint
     val clear = style.style == Style.Clear
@@ -71,6 +72,7 @@ fun AppArt(app: Entry?, size: Dp, count: Int = 0, style: Look = LocalLook.curren
         ) {
             when {
                 app == null -> Icon(Icons.Rounded.Info, null, Modifier.fillMaxSize(.5f), White)
+                art != null -> FullColorIcon(art)
                 style.style == Style.Normal ->
                     Image(
                         app.icon.asImageBitmap(),
@@ -101,6 +103,7 @@ fun AppArt(app: Entry?, size: Dp, count: Int = 0, style: Look = LocalLook.curren
             Box(
                 Modifier.align(Alignment.TopEnd)
                     .offset(5.dp, (-5).dp)
+                    .testTag("badge-" + app?.key)
                     .background(Color(0xffff3735), CircleShape)
                     .sizeIn(minWidth = 21.dp, minHeight = 21.dp)
                     .padding(horizontal = 5.dp),
@@ -120,7 +123,7 @@ fun AppArt(app: Entry?, size: Dp, count: Int = 0, style: Look = LocalLook.curren
 @Composable
 fun HomeActivity.TileArt(tile: Tile, size: Dp) {
     if (tile.folder != null) {
-        Box(Modifier.size(size).glass(RoundedCornerShape(24), .08f, dark = false)) {
+        Box(Modifier.size(size).glass(iconShape, .08f, dark = false)) {
             val s = size * .25f
             tile.apps.take(9).forEachIndexed { index, key ->
                 Box(

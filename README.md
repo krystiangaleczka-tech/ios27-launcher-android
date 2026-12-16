@@ -1,6 +1,21 @@
 # Luma
 
-Polski ekran główny dla Androida 12 lub nowszego, opracowany według „Planu launchera iOS 27” v2 z 15 grudnia 2026 r. Wersja **0.1.0 (1)** jest kompilacją testową. Główny układ projektowano dla telefonu w pionie. [Raport testów i ograniczenia](qa/RAPORT.md).
+Polski ekran główny dla Androida 12 lub nowszego, opracowany według „Planu launchera iOS 27” v2 z 15 grudnia 2026 r. Wersja **0.2.0 (2)** jest kompilacją testową. Główny układ projektowano dla telefonu w pionie. [Raport testów i ograniczenia](qa/RAPORT.md) · [Stan 42 zadań](qa/STAN.txt)
+
+<p>
+  <img src="qa/screens/home.png" width="238" alt="Pulpit z pełnokolorowymi ikonami">
+  <img src="qa/screens/picker.png" width="238" alt="Wybór ikony jednej aplikacji">
+  <img src="qa/screens/stack.png" width="238" alt="Edycja stosu widżetów">
+</p>
+
+Zrzuty pochodzą z testów interfejsu. Telefon pokaże zainstalowane aplikacje i ich prawdziwe nazwy.
+
+## Co zmienia wersja 0.2.0
+
+- **Kolorowe ikony Luma** są włączone przy pierwszym uruchomieniu. 24 autorskie wzory obejmują 60 identyfikatorów pakietów. Zegar pokazuje bieżący czas, a kalendarz dzień i datę. Pozostałe aplikacje zachowują własne grafiki. Lista dopasowań jest w [IconSet.kt](app/src/main/java/pl/hibanax/luma/IconSet.kt).
+- Przytrzymaj ikonę i wybierz **Wybierz ikonę**. Możesz wskazać wzór, wybrać **Z aplikacji** lub wrócić do **Auto**. Zatwierdź haczykiem. Zapis dotyczy jednego skrótu w bieżącym profilu. Zmiana grafiki zachowuje nazwę i cel uruchomienia. W innym stylu aplikacja uprzedzi o przełączeniu na kolorowe ikony.
+- Aby zmienić cały zestaw, wejdź w **Ustawienia Luma → Dostosuj ikony → Domyślne**. W sekcji **Kolorowe ikony** wybierz **Luma** albo **Z aplikacji**. Zachowane style i pozycje z wersji 0.1.0 pozostają bez zmian. Nowy profil dziedziczy wybrany styl.
+- **Stosy** obsługują wybór aktywnej karty, zmianę kolejności, dołączanie i wydzielanie kart. Przytrzymaj kartę na pulpicie lub w widoku Dzisiaj, wybierz **Połącz w stos** i dołącz drugi widżet Luma w tym samym rozmiarze. Pozycje możesz przestawiać strzałkami. Haczyk zatwierdza zmiany, krzyżyk je odrzuca. **Wyjmij ze stosu** od razu zapisuje zmianę. Stos może zawierać jedną kartę zdjęcia.
 
 ## Pierwsze uruchomienie
 
@@ -46,6 +61,6 @@ Wymagane są JDK 21, Android SDK Platform 37.0 i Build Tools 36.0.0. Wskaż SDK 
 ./gradlew clean assembleDebug testDebugUnitTest lintDebug
 ```
 
-Na Windows użyj `gradlew.bat`. APK powstaje w `app/build/outputs/apk/debug/app-debug.apk`. Testy zapisują zrzuty w `app/build/screenshots`. Zestaw 23 fikcyjnych aplikacji i ich ikony występują tylko w testach. Rzeczywisty telefon dostarcza własną listę oraz ikony.
+Na Windows użyj `gradlew.bat`. APK powstaje w `app/build/outputs/apk/debug/app-debug.apk`. Testy zapisują zrzuty w `app/build/screenshots`. W testach 26 wpisów symuluje dopasowane i nierozpoznane aplikacje. Ich grafiki testowe są oddzielone od 24 kolorowych ikon Luma dołączonych do APK. Test zapisuje też tabelę warstw ikon w `app/build/reports/ikony-testowe.tsv`.
 
 Kod źródłowy korzysta z Kotlin, Jetpack Compose i Android SDK. Układ jest wersjonowany i zapisywany przez `AtomicFile` z dodatkową kopią ostatniego poprawnego stanu. Roboto pochodzi z [Google Fonts](https://github.com/google/fonts/tree/main/ofl/roboto) i jest dołączone na [licencji OFL 1.1](app/src/main/assets/Roboto-OFL.txt). Tapety i znak Luma powstają z własnych kształtów. W pakiecie nie ma ilustracji ani fontów Apple.

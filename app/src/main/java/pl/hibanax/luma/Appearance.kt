@@ -104,7 +104,7 @@ fun HomeActivity.SettingsSheet() {
             )
         }
         Option("Raport ikon", "Warstwy monochromatyczne i zamienniki") { open(Screen.Icons) }
-        Note("Luma 0.1.0  •  kompilacja 1")
+        Note("Luma 0.2.0  •  kompilacja 2")
     }
 }
 
@@ -127,15 +127,22 @@ fun HomeActivity.ConfirmImport() {
 @Composable
 fun HomeActivity.IconsReport() {
     val fallback = entries.values.filterNot { it.nativeSymbol }
+    val match =
+        entries.values.count { look.copy(style = Style.Normal).emblem(it.key, it.pkg) != null }
     Sheet("Raport ikon") {
-        Note("Własna warstwa monochromatyczna: ${entries.size-fallback.size} z ${entries.size}")
+        Section("Styl domyślny")
+        Note("Luma • $match     Z aplikacji • ${entries.size-match}")
+        Section("Pozostałe style")
+        Note(
+            "Własną warstwę monochromatyczną udostępnia ${entries.size-fallback.size} z ${entries.size} aplikacji."
+        )
         Section("Zamienniki • ${fallback.size}")
         fallback.forEach { app ->
             Row(
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.spacedBy(14.dp),
             ) {
-                AppArt(app, 38.dp, style = Look())
+                AppArt(app, 38.dp, style = Look(lumaIcons = false))
                 AppArt(app, 38.dp, style = look.copy(style = Style.Tint))
                 Text(app.name)
             }
@@ -184,6 +191,15 @@ fun HomeActivity.Appearance(icons: Boolean) {
                         )
                     }
                 }
+            }
+            if (draft.style == Style.Normal) {
+                Section("Kolorowe ikony")
+                Choices(listOf("Luma", "Z aplikacji"), if (draft.lumaIcons) 0 else 1) {
+                    apply(draft.copy(lumaIcons = it == 0))
+                }
+                Note(
+                    "Przytrzymaj ikonę na pulpicie i wybierz „Wybierz ikonę”, aby zmienić ją osobno."
+                )
             }
             if (draft.style in listOf(Style.Tint, Style.Clear)) {
                 Choices(Tone.entries.map { it.title }, draft.tone.ordinal) {

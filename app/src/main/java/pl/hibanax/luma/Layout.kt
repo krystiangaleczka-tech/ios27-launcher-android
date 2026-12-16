@@ -35,6 +35,8 @@ enum class Tone(val title: String) {
 @Serializable
 data class Look(
     val large: Boolean = false,
+    val lumaIcons: Boolean = true,
+    val iconChoices: Map<String, Emblem?> = emptyMap(),
     val style: Style = Style.Normal,
     val tone: Tone = Tone.Auto,
     val hue: Float = 2f,
@@ -126,6 +128,25 @@ data class Tile(
                 TODAY -> row + h <= 600 && cards.isNotEmpty()
                 else -> slot < 24 && row + h <= 6
             }
+
+    fun accepts(other: Tile) =
+        id != other.id &&
+            cards.isNotEmpty() &&
+            other.cards.isNotEmpty() &&
+            !host &&
+            !other.host &&
+            cards.size + other.cards.size <= 64 &&
+            w == other.w &&
+            h == other.h &&
+            (Card.Photo !in cards || Card.Photo !in other.cards)
+
+    fun moveCard(from: Int, to: Int): Tile {
+        if (from !in cards.indices || to !in cards.indices || from == to) return this
+        // Track the original positions so a repeated card type retains the correct selection.
+        val order = cards.indices.toMutableList()
+        order.add(to, order.removeAt(from))
+        return copy(cards = order.map { cards[it] }, index = order.indexOf(index))
+    }
 
     fun overlaps(b: Tile) =
         page == b.page &&
@@ -284,22 +305,41 @@ data class Layout(
                         )
                     )
             }
-            if (
-                src.cards.isNotEmpty() &&
-                    target.cards.isNotEmpty() &&
-                    !src.host &&
-                    !target.host &&
-                    src.w == target.w &&
-                    src.h == target.h &&
-                    src.photo == null &&
-                    target.photo == null
-            ) {
-                return remove(src).replace(target.copy(cards = target.cards + src.cards))
+            if (target.accepts(src)) {
+                return remove(src)
+                    .replace(
+                        target.copy(
+                            cards = target.cards + src.cards,
+                            photo = target.photo ?: src.photo,
+                        )
+                    )
             }
         }
         if (src.w != target.w || src.h != target.h || slot != target.slot) return this
         val back = target.copy(page = src.page, slot = src.slot)
         return if (back.fits()) replace(dest).replace(back) else this
+    }
+
+    fun separate(id: String, position: Int): Layout {
+        val tile = tiles.find { it.id == id } ?: return this
+        if (tile.cards.size < 2 || position !in tile.cards.indices) return this
+        val cards = tile.cards.filterIndexed { i, _ -> i != position }
+        val remaining =
+            tile.copy(
+                cards = cards,
+                index =
+                    when {
+                        tile.index > position -> tile.index - 1
+                        else -> tile.index.coerceAtMost(cards.lastIndex)
+                    },
+                photo = tile.photo.takeIf { Card.Photo in cards },
+            )
+        val card = tile.cards[position]
+        val single =
+            Tile.card(card, tile.w, tile.h, tile.page)
+                .copy(photo = tile.photo.takeIf { card == Card.Photo })
+        val next = replace(remaining).insert(single, tile.page)
+        return if (next.tiles.size == tiles.size + 1 && next.pages.size <= 256) next else this
     }
 
     fun extract(folder: Tile, key: String): Layout {
@@ -368,6 +408,10 @@ data class Layout(
             require(pages.any { it !in p.hidden } && pages.containsAll(p.hidden))
             require(
                 p.look.hue in 0f..360f && p.look.saturation in 0f..1f && p.look.opacity in 0f..1f
+            )
+            require(
+                p.look.iconChoices.size <= 2000 &&
+                    p.look.iconChoices.keys.all { it.isNotBlank() && it.length <= 1024 }
             )
             require(p.pairing.tall in .75f..2f && p.pairing.left in 0..3 && p.pairing.right in 0..3)
             for (paper in listOf(p.pairing.home, p.pairing.lock)) {

@@ -127,9 +127,11 @@ private fun SampleLens() {
                             val delta =
                                 if (look.still || look.simpleGlass || look.solid) 0f
                                 else (following.value - settling.value) * run
+                            // Merge spacing is a quarter of the diameter, so the drops share
+                            // one bridge up to about 1.13 diameters and visibly part beyond.
                             LensRegion(
                                 Rect(x, y, x + diameter, y + diameter),
-                                delta.coerceIn(-diameter * 1.12f, diameter * 1.12f),
+                                delta.coerceIn(-diameter * 1.3f, diameter * 1.3f),
                             )
                         },
                     )

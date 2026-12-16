@@ -6,7 +6,7 @@ W aplikacji otwórz **Ustawienia Luma → Wygląd i szkło**. Przytrzymaj okrąg
 
 | Projekt i analizowana wersja | Obserwacja | Jak wykorzystujemy ją w Lumie |
 |---|---|---|
-| [LiquidGlassKit, Metal i Swift](https://github.com/DnV1eX/LiquidGlassKit/tree/2eb41c5d0115d23179d7a3eb133cb07bac7bb7d8/Sources/LiquidGlassKit) | Światło biegnie wzdłuż wspólnego obrysu. Kształty zbliżają się, łączą i rozdzielają. Przyspieszenie porusza soczewką. | Odległość do brzegu i kierunek normalnej sterują ugięciem oraz odbiciem. Dwie objętości tworzą płynne przejście przy zmianie segmentu i przesuwaniu próbki. |
+| [LiquidGlassKit, Metal i Swift](https://github.com/DnV1eX/LiquidGlassKit/tree/2eb41c5d0115d23179d7a3eb133cb07bac7bb7d8/Sources/LiquidGlassKit) | Światło biegnie wzdłuż wspólnego obrysu. Kształty zbliżają się, łączą i rozdzielają. Przyspieszenie porusza soczewką. | Odległość do brzegu i kierunek normalnej sterują ugięciem oraz odbiciem. Dwie objętości łączy ta sama wielomianowa gładka suma odległości co w LiquidGlassKit. Normalna, ugięcie i środek każdej kropli przechodzą płynnie przez mostek, więc przy zmianie segmentu i przesuwaniu próbki nie powstaje szew. Rozciągnięta pigułka zachowuje prosty brzeg. |
 | [AndroidLiquidGlass, Compose](https://github.com/Kyant0/AndroidLiquidGlass/tree/28df770f7a7b4e5aec58b3a27e4e242c72739625/backdrop/src/commonMain/kotlin/com/kyant/backdrop) | Współrzędne materiału są powiązane z tłem. Uchwyt unosi się, staje się bardziej przejrzysty i wraca z tłumieniem. | Dwie tekstury jednej tapety, pozycja w oknie i osobne warstwy treści. Sprężyny sterują krawędziami, naciskiem i powrotem uchwytu. |
 | [liquid-glass-react, filtry i ruch](https://github.com/rdev/liquid-glass-react/tree/ac48eab18d1f7f444ae30002d240cae29c863a21/src) | Kanały RGB rozchodzą się przy brzegu. Odblask i odkształcenie reagują na pozycję wskaźnika. | Rozdzielenie barw zależy od ugięcia. Obserwator dotyku i najechania zmienia kierunek światła, translację oraz rozciągnięcie w dwóch osiach. |
 
@@ -28,6 +28,6 @@ Opcjonalny [skrypt kontrolny](glass.py) wczytuje tekst shadera bezpośrednio z p
     python qa/glass.py
     python qa/glass.py --video szklo.mp4
 
-W symulacji Skia na szachownicy włączenie dyspersji zmieniło 28 104 piksele przy krawędziach i 0 w badanych środkach. Po wyzerowaniu załamania zniknęły różnice. Film pokazuje ruch zadany w skrypcie. Nie jest nagraniem z telefonu ani testem płynności.
+W symulacji Skia na szachownicy włączenie dyspersji zmieniło 28 084 piksele przy krawędziach i 0 w badanych środkach. Po wyzerowaniu załamania zniknęły różnice. Film pokazuje ruch zadany w skrypcie. Nie jest nagraniem z telefonu ani testem płynności.
 
 Na urządzeniu porównaj ten sam kadr przy kryciu 0%, 50% i 100%. Przesuwaj soczewkę po wzorze, zmieniaj jasność i szybko przełączaj segmenty. Następnie powtórz z prostym szkłem oraz z ograniczonym ruchem i przezroczystością. Trzeba jeszcze sprawdzić zachowanie pod palcem, czytelność, czas klatek, temperaturę i zużycie energii na Galaxy S26 Ultra.

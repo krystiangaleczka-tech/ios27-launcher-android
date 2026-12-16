@@ -38,6 +38,17 @@ internal data class Lens(
     val depth
         get() = bend * shoulder * (.89f + .38f * lift)
 
+    /**
+     * Smooth union distance between the leading and trailing drop, as in LiquidGlassKit. Zero while
+     * their straight runs overlap, so a stretched pill keeps its outline. Mirrors the shader.
+     */
+    val spacing: Float
+        get() {
+            val run = 2f * max(0f, bounds.width / 2 - radius)
+            val t = ((abs(trail) - run) / max(radius, .001f)).coerceIn(0f, 1f)
+            return .5f * min(bounds.width, bounds.height) / 2 * t * t * (3 - 2 * t)
+        }
+
     val expanded
         get() =
             Rect(
@@ -164,18 +175,30 @@ float3 sampleAt(float2 pt, float fog) {
     return paper;
 }
 
+// LiquidGlassKit's polynomial smooth union. Its exact gradient is the same mix of both
+// gradients, so light and refraction follow one continuous outline instead of two shells.
+float4 coalesce(float3 a, float3 b, float k) {
+    float h = k > 0.0 ? clamp(0.5 + 0.5*(b.x-a.x)/k, 0.0, 1.0) : step(a.x, b.x);
+    float2 n = mix(b.yz, a.yz, h);
+    return float4(mix(b.x, a.x, h) - k*h*(1.0-h), n / max(length(n), 0.0001), h);
+}
+
 half4 main(float2 pixel) {
     float2 p = pixel - box.xy;
     float3 hit = contour(p);
+    float2 middle = box.xy;
     if (abs(finger.w) > 0.001) {
-        // A trailing volume coalesces with the leading one. The cubic join has
-        // zero slope at its support boundary and vanishes on settling.
-        float3 second = contour(p - float2(finger.w,0.0));
-        float span = min(edge.y,abs(finger.w)) * 0.95;
-        float bridge = max(0.0, 1.0 - abs(hit.x-second.x) / max(span,0.001));
-        float3 nearHit = hit.x < second.x ? hit : second;
-        float2 n = mix(nearHit.yz, (hit.yz + second.yz)*0.5, bridge*bridge);
-        hit = float3(min(hit.x,second.x) - span*bridge*bridge*bridge/6.0, n/max(length(n),0.0001));
+        // The trailing volume is a second drop of the same glass. Each drop refracts around
+        // its own centre and both share one bridge while they are within merge spacing.
+        // Overlapping straight runs already form one longer pill, so smoothing starts only
+        // once a notch appears and a stretched pill keeps its outline. Keep in step with
+        // Lens.spacing, which the software path uses.
+        float run = 2.0*max(0.0, box.z-edge.x);
+        float spacing = 0.5*min(box.z,box.w) *
+                        smoothstep(run, run+max(edge.x,0.001), abs(finger.w));
+        float4 joined = coalesce(hit, contour(p - float2(finger.w,0.0)), spacing);
+        hit = joined.xyz;
+        middle = box.xy + float2(finger.w*(1.0-joined.w), 0.0);
     }
     float mask = 1.0 - smoothstep(-0.65,0.65,hit.x);
     if (mask < 0.001) return half4(0.0);
@@ -187,7 +210,7 @@ half4 main(float2 pixel) {
     // Tangential travel through the curved bevel compared with air, for n=1.48.
     float sine = lip * 0.89;
     float offset = edge.z * sine * (inversesqrt(1.0-sine*sine) - inversesqrt(2.1904-sine*sine));
-    float2 local = pixel - n * offset - (p + (box.xy-finger.xy)*lift*0.42) *
+    float2 local = pixel - n * offset - (pixel - middle + (middle-finger.xy)*lift*0.42) *
                    ((0.016 + 0.044*lift) * edge.z / max(edge.y,0.01));
     float fog = finish.z * (1.0 - 0.42*lip);
     float3 rgb = sampleAt(local,fog);

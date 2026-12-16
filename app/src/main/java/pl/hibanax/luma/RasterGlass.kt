@@ -35,6 +35,18 @@ internal class RasterGlass(private val paper: Backdrop) : GlassPainter {
     private var image: Bitmap? = null
     private var buffer = IntArray(0)
     private val target = RectF()
+    private val lead = FloatArray(3)
+    private val tail = FloatArray(3)
+
+    /** Signed distance to a rounded box centred at the origin, then its outward unit normal. */
+    private fun contour(u: Float, v: Float, right: Float, bottom: Float, radius: Float, out: FloatArray) {
+        val qx = abs(u) - right
+        val qy = abs(v) - bottom
+        val arc = hypot(max(qx, 0f), max(qy, 0f))
+        out[0] = arc + min(0f, max(qx, qy)) - radius
+        out[1] = sign(u) * if (arc > 0) max(qx, 0f) / arc else if (qx > qy) 1f else 0f
+        out[2] = sign(v) * if (arc > 0) max(qy, 0f) / arc else if (qx > qy) 0f else 1f
+    }
 
     override fun draw(canvas: Canvas, lens: Lens) {
         if (cache != lens) {
@@ -70,31 +82,41 @@ internal class RasterGlass(private val paper: Backdrop) : GlassPainter {
             val lampY = -1f + lift * (focus.y - middle.y) * 2.3f / bounds.height
             val length = hypot(lampX, lampY).coerceAtLeast(.01f)
             val lightRadius = min(106 * density, bounds.height / 2 + 36 * density)
+            val merging = abs(trail) > .001f
+            val k = spacing
             for (row in 0 until h) {
                 val y = area.top + (row + .5f) * dy
                 val v = y - middle.y
-                val qy = abs(v) - bottom
                 for (col in 0 until w) {
                     val index = row * w + col
                     val x = area.left + (col + .5f) * dx
                     val u = x - middle.x
-                    val other = u - trail
-                    val a = if (abs(other) < abs(u)) other else u
-                    val qx = abs(a) - right
-                    val arc = hypot(max(qx, 0f), max(qy, 0f))
-                    var inset = radius - arc - min(0f, max(qx, qy))
-                    if (abs(trail) > .01f) {
-                        val span = min(abs(trail), bevel)
-                        val join = (1f - abs(abs(u) - abs(other)) / span).coerceAtLeast(0f)
-                        inset += span * join * join * join / 6
+                    contour(u, v, right, bottom, radius, lead)
+                    var distance = lead[0]
+                    var nx = lead[1]
+                    var ny = lead[2]
+                    var centre = middle.x
+                    if (merging) {
+                        // Same smooth union and blended normal as the shader.
+                        contour(u - trail, v, right, bottom, radius, tail)
+                        val mix =
+                            if (k > 0f) (.5f + .5f * (tail[0] - distance) / k).coerceIn(0f, 1f)
+                            else if (distance <= tail[0]) 1f
+                            else 0f
+                        distance = tail[0] + (distance - tail[0]) * mix - k * mix * (1 - mix)
+                        nx = tail[1] + (nx - tail[1]) * mix
+                        ny = tail[2] + (ny - tail[2]) * mix
+                        val norm = hypot(nx, ny).coerceAtLeast(.0001f)
+                        nx /= norm
+                        ny /= norm
+                        centre = middle.x + trail * (1 - mix)
                     }
+                    val inset = -distance
                     val mask = (.5f + inset / max(dx, dy)).coerceIn(0f, 1f)
                     if (mask == 0f) {
                         buffer[index] = 0
                         continue
                     }
-                    val nx = sign(a) * if (arc > 0) max(qx, 0f) / arc else if (qx > qy) 1f else 0f
-                    val ny = sign(v) * if (arc > 0) max(qy, 0f) / arc else if (qx > qy) 0f else 1f
                     val t = (1f - inset / bevel).coerceIn(0f, 1f)
                     val lip = t * t * (3 - 2 * t)
                     val sine = lip * .89f
@@ -103,7 +125,7 @@ internal class RasterGlass(private val paper: Backdrop) : GlassPainter {
                             sine *
                             (1f / sqrt(1f - sine * sine) - 1f / sqrt(2.1904f - sine * sine))
                     val zoom = (.016f + .044f * lift) * intensity / bevel
-                    val sx = origin.x + x - nx * shift - u * zoom
+                    val sx = origin.x + x - nx * shift - (x - centre) * zoom
                     val sy = origin.y + y - ny * shift - v * zoom
                     val split = min(2.7f * density, shift * .18f) * prism
                     val green = samples.index(sx / window.width, sy / window.height)

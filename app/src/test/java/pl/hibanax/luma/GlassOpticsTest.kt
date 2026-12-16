@@ -111,6 +111,42 @@ class GlassOpticsTest {
     }
 
     @Test
+    fun aStretchedPillKeepsOneEvenRimWhileItsStraightRunsOverlap() {
+        val texture = createBitmap(244, 114).apply { eraseColor(Color.GRAY) }
+        val painter = RasterGlass(Backdrop(texture, texture, "plain"))
+        val pill = lens.copy(bounds = Rect(20f, 40f, 140f, 80f), radius = 20f, trail = 40f)
+        assertEquals(0f, pill.spacing)
+        val result = render(painter, pill)
+        // The former cubic join deepened the overlap, so its rim differed from both ends.
+        for (y in 40..45) for (x in 44..156) assertEquals("x=$x y=$y", result[44, y], result[x, y])
+    }
+
+    @Test
+    fun aDetachedTrailingDropRefractsLikeTheSameLensAtRest() {
+        val painter = RasterGlass(grid())
+        val drop = lens.copy(bounds = Rect(20f, 37f, 60f, 77f), radius = 20f, bend = .9f)
+        val apart = render(painter, drop.copy(trail = 120f))
+        val alone =
+            render(RasterGlass(grid()), drop.copy(bounds = Rect(140f, 37f, 180f, 77f)))
+        var differences = 0
+        for (y in 37 until 77) for (x in 140 until 180) if (apart[x, y] != alone[x, y]) differences++
+        assertTrue("differences $differences", differences < 8)
+    }
+
+    @Test
+    fun touchingDropsShareOneSmoothBridge() {
+        val painter = RasterGlass(grid())
+        val circle = lens.copy(bounds = Rect(20f, 37f, 60f, 77f), radius = 20f)
+        assertTrue(circle.copy(trail = 42f).spacing > 9f)
+        val joined = render(painter, circle.copy(trail = 42f))
+        // Two pixels apart, the drops are joined by a neck well above and below the axis.
+        for (y in 51..62) assertEquals("y=$y", 255, Color.alpha(joined[61, y]))
+        assertEquals(0, Color.alpha(joined[61, 40]))
+        val apart = render(painter, circle.copy(trail = 46f))
+        assertTrue(Color.alpha(apart[63, 57]) < 16)
+    }
+
+    @Test
     fun lightingAndPositionAreLocalToEachSurface() {
         val painter = SurfacePainter(grid())
         val left = render(painter, lens.copy(lift = 1f, focus = Offset(28f, 54f)))

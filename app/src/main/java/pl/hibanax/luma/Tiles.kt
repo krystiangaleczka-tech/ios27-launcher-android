@@ -55,19 +55,23 @@ fun AppArt(app: Entry?, size: Dp, count: Int = 0, style: Look = LocalLook.curren
                     when {
                         app == null -> Modifier.glass(shape, .45f, false)
                         style.style == Style.Normal -> Modifier
-                        clear -> Modifier.glass(shape, .14f, size >= 44.dp, dark)
+                        clear -> Modifier.glass(shape, .28f, size >= 44.dp, dark)
                         else ->
                             Modifier.background(
                                 Brush.verticalGradient(listOf(lerp(surface, White, .075f), surface))
                             )
                     }
                 )
-                .border(
-                    .65.dp,
-                    Brush.linearGradient(
-                        listOf(White.copy(.38f), White.copy(.015f), White.copy(.19f))
-                    ),
-                    shape,
+                .then(
+                    if (clear || app == null) Modifier
+                    else
+                        Modifier.border(
+                            .65.dp,
+                            Brush.linearGradient(
+                                listOf(White.copy(.38f), White.copy(.015f), White.copy(.19f))
+                            ),
+                            shape,
+                        )
                 ),
             contentAlignment = Alignment.Center,
         ) {
@@ -264,11 +268,11 @@ fun HomeActivity.TileView(tile: Tile, icon: Dp, maxWidth: Dp, maxHeight: Dp) {
                 val height =
                     if (tile.w == tile.h) itemSize else maxHeight - (if (show) 22.dp else 5.dp)
                 val width = if (tile.w == tile.h) itemSize else maxWidth - 14.dp
+                val shape = RoundedCornerShape(minOf(27.dp, itemSize * .2f))
                 Box(
-                    Modifier.size(width.coerceAtLeast(1.dp), height.coerceAtLeast(1.dp))
-                        .clip(RoundedCornerShape(minOf(27.dp, itemSize * .2f)))
+                    Modifier.size(width.coerceAtLeast(1.dp), height.coerceAtLeast(1.dp)).clip(shape)
                 ) {
-                    WidgetContent(tile, provider)
+                    WidgetContent(tile, provider, shape)
                     if (tile.cards.size > 1)
                         Column(
                             Modifier.align(Alignment.CenterEnd).padding(5.dp),

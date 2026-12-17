@@ -446,7 +446,8 @@ private fun HomeActivity.DesktopPages(pages: List<String>) {
                         contentAlignment = Alignment.Center,
                     ) {
                         Row(
-                            Modifier.glass(CircleShape, .18f)
+                            Modifier.liquidTouch(CircleShape)
+                                .glass(CircleShape, .36f)
                                 .padding(horizontal = 13.dp, vertical = 6.dp),
                             verticalAlignment = Alignment.CenterVertically,
                             horizontalArrangement = Arrangement.spacedBy(5.dp),
@@ -473,6 +474,7 @@ private fun HomeActivity.DesktopPages(pages: List<String>) {
                     Box(
                         Modifier.width(w * .942f)
                             .height(dockH)
+                            .liquidTouch(RoundedCornerShape(39))
                             .glass(
                                 RoundedCornerShape(39),
                                 strength = .045f,
@@ -556,9 +558,11 @@ private fun HomeActivity.Header(modifier: Modifier, page: String?) {
                 runCatching { host.startListening() }
             }
         } else {
-            Round(Icons.Rounded.Notifications, "Powiadomienia") { open(Screen.Alerts) }
+            Round(Icons.Rounded.Notifications, "Powiadomienia", sample = true) {
+                open(Screen.Alerts)
+            }
             Box(Modifier.weight(1f), contentAlignment = Alignment.Center) { Capsule() }
-            Round(Icons.Rounded.Settings, "Narzędzia") { open(Screen.Tools) }
+            Round(Icons.Rounded.Settings, "Narzędzia", sample = true) { open(Screen.Tools) }
         }
     }
 }

@@ -1,6 +1,6 @@
 # Luma
 
-Polski ekran główny dla Androida 12 lub nowszego, opracowany według „Planu launchera iOS 27” v2 z 15 grudnia 2026 r. Wersja **0.3.0 (3)** jest kompilacją testową. Główny układ projektowano dla telefonu w pionie. [Raport testów i ograniczenia](qa/RAPORT.md) · [Stan 42 zadań](qa/STAN.txt)
+Polski ekran główny dla Androida 12 lub nowszego, opracowany według „Planu launchera iOS 27” v2 z 15 grudnia 2026 r. Wersja **0.3.0 (3)** jest kompilacją testową. Główny układ projektowano dla telefonu w pionie. [Raport testów i ograniczenia wersji 0.3.0](qa/RAPORT.md) · [Stan 42 zadań](qa/STAN.txt)
 
 <p>
   <img src="qa/screens/capsule.png" width="238" alt="Pulpit z minutnikiem i muzyką">
@@ -9,6 +9,22 @@ Polski ekran główny dla Androida 12 lub nowszego, opracowany według „Planu 
 </p>
 
 Zrzuty pochodzą z testów interfejsu. Telefon pokaże zainstalowane aplikacje i ich prawdziwe nazwy.
+
+## Liquid Glass
+
+Dock, wyszukiwarka, foldery, biblioteka i narzędzia korzystają ze szkła od razu. Aby objąć nim również ikony i widżety Luma, otwórz **Ustawienia Luma → Dostosuj ikony → Szklane**, wybierz **Jasny**, **Ciemny** lub **Auto** i zatwierdź haczykiem. Zmiana zachowuje rozmieszczenie skrótów.
+
+<p>
+  <img src="qa/screens/glass-light.png" width="238" alt="Jasne szkło na ikonach, zegarze i kalendarzu">
+  <img src="qa/screens/glass-dark.png" width="238" alt="Ciemne szkło na tej samej tapecie">
+  <img src="qa/screens/tools.png" width="238" alt="Refleksy na kafelkach panelu Narzędzia">
+</p>
+
+W **Ustawienia Luma → Wygląd i szkło** zmienisz krycie. Przytrzymaj suwak, żeby zobaczyć, jak jego uchwyt powiększa się i odsłania ścieżkę pod spodem. Przełączniki działają po dotknięciu wiersza lub przeciągnięciu uchwytu. **Ogranicz ruch** wyłącza sprężyste animacje. **Ogranicz przezroczystość** zastępuje szkło pełnym kolorem.
+
+[Warstwa szkła](app/src/main/java/pl/hibanax/luma/LiquidGlass.kt) korzysta z tapety Luma. Środek pokazuje rozmytą próbkę, a przy krawędzi siatka dopasowana do obrysu załamuje obraz osobno dla czerwieni, zieleni i błękitu. Tekst i symbole pozostają ostre. Luma nie przechwytuje zawartości innych aplikacji. [Kontrolki](app/src/main/java/pl/hibanax/luma/GlassControls.kt) korzystają z gestów i animacji Compose.
+
+Główną inspiracją był [LiquidGlassKit](https://github.com/DnV1eX/LiquidGlassKit). Dodatkowe wzorce ruchu i światła pochodzą z [AndroidLiquidGlass](https://github.com/Kyant0/AndroidLiquidGlass) i [Liquid Glass React](https://github.com/rdev/liquid-glass-react). Implementacja jest własna i nie wymaga tych bibliotek.
 
 ## Nowości w wersji 0.3.0
 

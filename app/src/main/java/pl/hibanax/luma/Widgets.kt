@@ -41,15 +41,16 @@ internal fun HomeActivity.widgetProviders(): List<AppWidgetProviderInfo> = runCa
     }
 
 @Composable
-fun HomeActivity.WidgetContent(tile: Tile, provider: AppWidgetProviderInfo?) {
+fun HomeActivity.WidgetContent(tile: Tile, provider: AppWidgetProviderInfo?, shape: Shape) {
     val now = Instant.ofEpochMilli(time).atZone(ZoneId.systemDefault())
     val dark = (look.style == Style.Dark || look.style != Style.Normal && look.tone.dark())
     val color =
         if (look.style == Style.Tint) Color.hsv(look.hue, look.saturation, if (dark) 1f else .58f)
         else if (dark) White else Ink
-    val accent = if (look.style == Style.Tint) color else Coral
+    val clear = look.style == Style.Clear
+    val accent = if (clear || look.style == Style.Tint) color else Coral
     val background =
-        if (look.style == Style.Clear) Modifier.glass(RoundedCornerShape(24.dp), .25f, dark = dark)
+        if (clear) Modifier.glass(shape, .34f, dark = dark)
         else Modifier.background(if (dark) Color(0xff17171c) else Color(0xfffafafd))
     BoxWithConstraints(
         Modifier.fillMaxSize().then(background),
@@ -59,9 +60,11 @@ fun HomeActivity.WidgetContent(tile: Tile, provider: AppWidgetProviderInfo?) {
         val compact = unit < 111.dp
         when (tile.card) {
             Card.Clock -> {
-                Box(
-                    Modifier.fillMaxSize()
-                        .background(
+                val ink = if (clear) color else White
+                val face =
+                    if (clear) Modifier
+                    else
+                        Modifier.background(
                             Brush.linearGradient(
                                 listOf(
                                     if (look.style == Style.Tint) color.copy(alpha = .55f)
@@ -70,17 +73,17 @@ fun HomeActivity.WidgetContent(tile: Tile, provider: AppWidgetProviderInfo?) {
                                 )
                             )
                         )
-                ) {
+                Box(Modifier.fillMaxSize().then(face)) {
                     val radius = unit * .44f
                     Canvas(
                         Modifier.size(radius * 2)
                             .align(if (tile.w > tile.h) Alignment.CenterStart else Alignment.Center)
                     ) {
                         val r = size.minDimension / 2
-                        drawCircle(White.copy(.08f))
+                        drawCircle(ink.copy(.08f))
                         for (i in 0..59) rotate(i * 6f) {
                             drawLine(
-                                White.copy(if (i % 5 == 0) .94f else .45f),
+                                ink.copy(if (i % 5 == 0) .94f else .45f),
                                 Offset(r, r * .07f),
                                 Offset(r, r * if (i % 5 == 0) .17f else .105f),
                                 r * .022f,
@@ -98,17 +101,22 @@ fun HomeActivity.WidgetContent(tile: Tile, provider: AppWidgetProviderInfo?) {
                                 )
                             }
                         }
-                        hand(now.hour * 30f + now.minute * .5f, .49f, .07f, White)
-                        hand(now.minute * 6f, .73f, .045f, White)
-                        hand(now.second * 6f, .83f, .018f, Color(0xffffb45c))
-                        drawCircle(White, r * .046f)
+                        hand(now.hour * 30f + now.minute * .5f, .49f, .07f, ink)
+                        hand(now.minute * 6f, .73f, .045f, ink)
+                        hand(
+                            now.second * 6f,
+                            .83f,
+                            .018f,
+                            if (clear && !dark) Color(0xffc33e18) else Color(0xffffb45c),
+                        )
+                        drawCircle(ink, r * .046f)
                     }
                     if (tile.w > tile.h)
                         Text(
                             now.format(DateTimeFormatter.ofPattern("HH:mm")),
                             Modifier.align(Alignment.CenterEnd).padding(end = 20.dp),
                             fontSize = 30.sp,
-                            color = White,
+                            color = ink,
                             style = figures,
                         )
                 }

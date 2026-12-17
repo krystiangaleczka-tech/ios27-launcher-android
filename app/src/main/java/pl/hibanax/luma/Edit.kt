@@ -208,7 +208,7 @@ fun HomeActivity.TileMenu(p: Layer) {
                         fontWeight = FontWeight.Bold,
                         maxLines = 2,
                     )
-                    Round(Icons.Rounded.Close, "Zamknij", ::back)
+                    Round(Icons.Rounded.Close, "Zamknij", onClick = ::back)
                 }
                 if (inFolder) {
                     Option("Wyjmij na pulpit") {

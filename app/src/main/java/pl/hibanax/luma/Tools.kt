@@ -121,7 +121,7 @@ fun HomeActivity.Tools(p: Layer) {
                     fontSize = 19.sp,
                     fontWeight = FontWeight.Bold,
                 )
-                Round(Icons.Rounded.Close, "Zamknij", ::back)
+                Round(Icons.Rounded.Close, "Zamknij", onClick = ::back)
             }
             Row(
                 Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
@@ -211,7 +211,8 @@ fun HomeActivity.Tools(p: Layer) {
                                         else Modifier
                                     )
                                     .then(move)
-                                    .glass(shape, if (picked) .85f else .24f)
+                                    .liquidTouch(shape)
+                                    .glass(shape, if (picked) .85f else .32f)
                                     .combinedClickable(
                                         onClick = { if (edit) selected = tool else trigger(tool) },
                                         onLongClick = {
@@ -398,8 +399,8 @@ private fun HomeActivity.Network() {
                             .weight(1f)
                             .aspectRatio(1f)
                             .padding(4.dp)
-                            .clip(CircleShape)
-                            .background(White.copy(.15f))
+                            .liquidTouch(CircleShape)
+                            .glass(CircleShape, .18f, sample = false)
                             .clickable { trigger(tool) },
                         contentAlignment = Alignment.Center,
                     ) {

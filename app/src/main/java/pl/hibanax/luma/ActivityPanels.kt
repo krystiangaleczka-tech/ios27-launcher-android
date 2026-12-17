@@ -131,7 +131,7 @@ private fun HomeActivity.TrackProgress(m: Playing) {
     val fraction = drag ?: (progress.toFloat() / m.duration).coerceIn(0f, 1f)
     val color = LocalContentColor.current
     if (m.supports(PlaybackState.ACTION_SEEK_TO)) {
-        Slider(
+        GlassSlider(
             fraction,
             { drag = it },
             Modifier.fillMaxWidth().semantics { contentDescription = "Pozycja odtwarzania" },
@@ -150,12 +150,7 @@ private fun HomeActivity.TrackProgress(m: Playing) {
                             )
                     }
             },
-            colors =
-                SliderDefaults.colors(
-                    thumbColor = color,
-                    activeTrackColor = color,
-                    inactiveTrackColor = color.copy(.22f),
-                ),
+            active = color,
         )
     } else {
         Box(

@@ -66,9 +66,11 @@ fun HomeActivity.Library(width: Dp, header: Dp) {
             verticalArrangement = Arrangement.spacedBy(16.dp),
         ) {
             Row(
-                Modifier.fillMaxWidth().height(54.dp).glass(CircleShape, .2f).clickable {
-                    open(Screen.LibraryList)
-                },
+                Modifier.fillMaxWidth()
+                    .height(54.dp)
+                    .liquidTouch(CircleShape)
+                    .glass(CircleShape, .37f)
+                    .clickable { open(Screen.LibraryList) },
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.Center,
             ) {
@@ -193,7 +195,7 @@ fun HomeActivity.Search(all: Boolean) {
                     input = it
                 }
             }
-            Round(Icons.Rounded.Close, "Zamknij", ::back)
+            Round(Icons.Rounded.Close, "Zamknij", onClick = ::back)
         }
         if (profiles.isNotEmpty())
             Choices(

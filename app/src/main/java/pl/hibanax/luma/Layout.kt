@@ -53,6 +53,25 @@ data class Look(
     val dispersion: Float = .57f,
     val simpleGlass: Boolean = false,
     val edgeGuard: Int = 0,
+    val controlCenter: CenterGlass? = null,
+)
+
+/** How the control centre's glass is drawn when it has settings of its own. */
+@Serializable
+enum class GlassMode(val title: String) {
+    Full("Pełne"),
+    Simple("Proste"),
+    Solid("Jednolite"),
+}
+
+/** The control centre's own glass. Without it the control centre follows the rest of Luma. */
+@Serializable
+data class CenterGlass(
+    val mode: GlassMode = GlassMode.Full,
+    val opacity: Float = .36f,
+    val refraction: Float = .86f,
+    val diffusion: Float = .64f,
+    val dispersion: Float = .57f,
 )
 
 @Serializable
@@ -460,6 +479,11 @@ data class Layout(
                     p.look.diffusion in 0f..1f &&
                     p.look.dispersion in 0f..1f
             )
+            p.look.controlCenter?.let { c ->
+                require(
+                    listOf(c.opacity, c.refraction, c.diffusion, c.dispersion).all { it in 0f..1f }
+                )
+            }
             require(
                 p.look.iconChoices.size <= 2000 &&
                     p.look.iconChoices.keys.all { it.isNotBlank() && it.length <= 1024 }

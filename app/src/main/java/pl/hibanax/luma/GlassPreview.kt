@@ -141,13 +141,19 @@ private fun SampleLens() {
 }
 
 @Composable
-private fun Setting(label: String, value: Float, enabled: Boolean, onChange: (Float) -> Unit) {
+private fun Setting(
+    label: String,
+    value: Float,
+    enabled: Boolean,
+    description: String = label,
+    onChange: (Float) -> Unit,
+) {
     Column(Modifier.fillMaxWidth()) {
         Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
             Text(label, Modifier.weight(1f), fontWeight = FontWeight.Medium)
             Text("${(100*value).roundToInt()}%", fontWeight = FontWeight.SemiBold)
         }
-        GlassSlider(value, onChange, Modifier.semantics { contentDescription = label }, enabled)
+        GlassSlider(value, onChange, Modifier.semantics { contentDescription = description }, enabled)
     }
 }
 
@@ -181,5 +187,58 @@ internal fun MaterialSettings(draft: Look, change: (Look) -> Unit) {
         checked = draft.simpleGlass,
     ) {
         change(draft.copy(simpleGlass = !draft.simpleGlass))
+    }
+}
+
+/** The control centre's glass: like the rest of Luma, or its own mode and sliders. */
+@Composable
+internal fun CenterSettings(draft: Look, change: (Look) -> Unit) {
+    val own = draft.controlCenter
+    Section("Centrum sterowania")
+    Option("Własne szkło", "Inne niż w reszcie Lumy", checked = own != null) {
+        change(
+            draft.copy(
+                controlCenter =
+                    if (own != null) null
+                    else
+                        CenterGlass(
+                            if (draft.simpleGlass) GlassMode.Simple else GlassMode.Full,
+                            draft.opacity,
+                            draft.refraction,
+                            draft.diffusion,
+                            draft.dispersion,
+                        )
+            )
+        )
+    }
+    if (own == null) return
+    if (draft.solid) {
+        Note("Ograniczona przezroczystość obejmuje też centrum sterowania.")
+        return
+    }
+    fun set(value: CenterGlass) = change(draft.copy(controlCenter = value))
+    Choices(GlassMode.entries.map { it.title }, own.mode.ordinal) {
+        set(own.copy(mode = GlassMode.entries[it]))
+    }
+    val place = " w centrum sterowania"
+    Setting("Krycie szkła", own.opacity, own.mode != GlassMode.Solid, "Krycie szkła$place") {
+        set(own.copy(opacity = it))
+    }
+    if (own.mode == GlassMode.Full) {
+        Setting("Załamanie światła", own.refraction, true, "Załamanie światła$place") {
+            set(own.copy(refraction = it))
+        }
+        Setting("Rozmycie szkła", own.diffusion, true, "Rozmycie szkła$place") {
+            set(own.copy(diffusion = it))
+        }
+        Setting(
+            "Rozszczepienie barw",
+            own.dispersion,
+            own.refraction > 0f,
+            "Rozszczepienie barw$place",
+        ) {
+            set(own.copy(dispersion = it))
+        }
+        Note("Kafelki załamują tapetę pod panelem.")
     }
 }

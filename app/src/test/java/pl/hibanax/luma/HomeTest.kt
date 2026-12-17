@@ -1560,6 +1560,67 @@ class HomeTest : HomeFixture() {
     }
 
     @Test
+    fun controlCenterGlassHasItsOwnModeAndSliders() {
+        preview()
+        ui.onNodeWithContentDescription("Ustawienia Luma").performClick()
+        ui.onNodeWithText("Wygląd i szkło").performScrollTo().performClick()
+        val label = " w centrum sterowania"
+        fun level(name: String, n: Float) {
+            ui.onNodeWithContentDescription(name + label).performSemanticsAction(
+                androidx.compose.ui.semantics.SemanticsActions.SetProgress
+            ) {
+                it(n)
+            }
+        }
+        ui.onNodeWithContentDescription("Krycie szkła$label").assertDoesNotExist()
+        ui.onNodeWithText("Własne szkło").performScrollTo().performClick()
+        ui.runOnIdle { assertEquals(CenterGlass(), home.look.controlCenter) }
+        level("Krycie szkła", .8f)
+        level("Załamanie światła", .3f)
+        level("Rozmycie szkła", .1f)
+        level("Rozszczepienie barw", .9f)
+        val own = CenterGlass(GlassMode.Full, .8f, .3f, .1f, .9f)
+        ui.runOnIdle {
+            assertEquals(Look(controlCenter = own), home.look)
+            assertEquals(Look(), home.look.copy(controlCenter = null))
+        }
+        ui.onNodeWithContentDescription("Rozszczepienie barw$label").performScrollTo()
+        capture("glass-center")
+        ui.onNodeWithText("Proste").performClick()
+        ui.onNodeWithContentDescription("Załamanie światła$label").assertDoesNotExist()
+        ui.onNodeWithText("Jednolite").performClick()
+        ui.onNodeWithContentDescription("Krycie szkła$label").assertIsNotEnabled()
+        ui.onNodeWithText("Pełne").performClick()
+        ui.onNodeWithContentDescription("Załamanie światła$label").assertExists()
+        ui.onNodeWithContentDescription("Zapisz").performClick()
+        ui.runOnIdle { assertEquals(Look(controlCenter = own), home.state.profile.look) }
+
+        ui.onNodeWithContentDescription("Narzędzia").performClick()
+        capture("tools-glass")
+        fun pixel(): Int {
+            val box = ui.onNodeWithTag("tool-Camera", true).fetchSemanticsNode().boundsInRoot
+            ui.waitForIdle()
+            ui.mainClock.advanceTimeBy(320)
+            return ui.runOnIdle {
+                val view = home.window.decorView
+                val bitmap = Bitmap.createBitmap(view.width, view.height, Bitmap.Config.ARGB_8888)
+                view.draw(android.graphics.Canvas(bitmap))
+                val x = box.left + box.width * .25f
+                val y = box.top + box.height * .25f
+                bitmap.getPixel(x.toInt(), y.toInt())
+            }
+        }
+        val glass = pixel()
+        ui.runOnIdle {
+            val solid = Look(controlCenter = own.copy(mode = GlassMode.Solid))
+            home.save(home.state.update(home.state.profile.copy(look = solid)))
+        }
+        // Solid tiles keep the plain dark pigment, with no wallpaper or light on them.
+        assertEquals(0xff171825.toInt(), pixel())
+        assertNotEquals(0xff171825.toInt(), glass)
+    }
+
+    @Test
     fun horizontalGlassControlsCanDragWithoutActivatingOtherSettings() {
         preview()
         ui.onNodeWithContentDescription("Ustawienia Luma").performClick()

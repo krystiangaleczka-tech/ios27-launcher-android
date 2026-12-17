@@ -216,6 +216,7 @@ fun HomeActivity.Appearance(icons: Boolean) {
                 apply(draft.copy(theme = Tone.entries[it]))
             }
             MaterialSettings(draft, ::apply)
+            CenterSettings(draft, ::apply)
             Text("Podpisy na pulpicie")
             Choices(listOf("Jasne", "Ciemne", "Auto"), draft.captions.ordinal) {
                 apply(draft.copy(captions = Tone.entries[it]))

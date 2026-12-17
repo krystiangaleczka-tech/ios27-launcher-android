@@ -74,6 +74,9 @@ T15   Regulator szkła
       wartość. Po zapisie 72% odtworzenie ekranu i odczyt pliku zwróciły ten sam
       wynik. Osobne ustawienia załamania, rozmycia i rozszczepienia barw
       przetrwały ponowne otwarcie. Podgląd ma linie i szachownicę.
+      Centrum sterowania może mieć własne szkło: tryby Pełne, Proste
+      i Jednolite oraz cztery suwaki. Zapis, odczyt starszego pliku
+      i wygląd kafelka sprawdzono w testach.
 
 T16   Odbiór wizualny
       Lokalnie sprawdzono 32 kombinacje na danych testowych (4 tapety), po 20 ikon, dwa

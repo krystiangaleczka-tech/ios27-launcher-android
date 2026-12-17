@@ -107,10 +107,32 @@ internal fun Look.coverage(strength: Float, sample: Boolean = true, dark: Boolea
                 if (!sample && dark) .08f else 0f)
             .coerceIn(0f, 1f)
 
+/** The look inside the control centre: its own glass settings, if it has them. */
+internal fun Look.inCenter(): Look {
+    val own = controlCenter ?: return this
+    return copy(
+        opacity = own.opacity,
+        refraction = own.refraction,
+        diffusion = own.diffusion,
+        dispersion = own.dispersion,
+        simpleGlass = own.mode == GlassMode.Simple,
+        // Reduced transparency is an accessibility choice. It covers the control centre too.
+        solid = solid || own.mode == GlassMode.Solid,
+    )
+}
+
+/** The control centre's own full glass bends the wallpaper, as glass off a panel does. */
+internal val Look.panelGlass
+    get() = controlCenter?.mode == GlassMode.Full && !solid
+
+/** Glass on a panel samples the wallpaper too. */
+internal val LocalPanelGlass = staticCompositionLocalOf { false }
+
 /**
  * The wallpaper is sampled in window coordinates. Frost fills the middle and a mesh along the real
  * outline bends the sharp wallpaper at the rim. Light on the rim is painted over the children.
- * Without [sample] the surface keeps only its pigment, wash and rim light, for glass on a panel.
+ * Without [sample] the surface keeps only its pigment, wash and rim light, for glass on a panel,
+ * unless [LocalPanelGlass] asks for the wallpaper there too.
  */
 @Composable
 internal fun Modifier.glass(
@@ -131,12 +153,13 @@ internal fun Modifier.glass(
     val paper = LocalBackdrop.current
     val window = LocalDisplay.current
     val base = if (dark) Color(0xff171825) else Color(0xfffafbff)
+    val sampled = sample || LocalPanelGlass.current
     val simple = look.solid || look.simpleGlass
     // Stronger tint for small controls in the panels. Haze, surface curvature and dispersion are
     // independent of the pigment.
     val coverage =
         if (tint != null && !look.solid) tint.coerceIn(0f, 1f)
-        else look.coverage(strength, sample, dark)
+        else look.coverage(strength, sampled, dark)
     val moving = !simple && !look.still
     val glint = remember { Glint() }
     val pressure =
@@ -194,7 +217,7 @@ internal fun Modifier.glass(
                 (outline as? Outline.Rounded)?.roundRect?.topLeftCornerRadius?.x
                     ?: (size.minDimension * .2f)
             val image =
-                if (!look.solid && simple && sample) paper?.frosted?.asImageBitmap() else null
+                if (!look.solid && simple && sampled) paper?.frosted?.asImageBitmap() else null
             val rim =
                 if (simple && !look.solid)
                     Brush.linearGradient(
@@ -235,7 +258,7 @@ internal fun Modifier.glass(
                     val lift =
                         if (moving && interactive) pressure.value.coerceIn(0f, 1f) else 0f
                     val focus = if (lift > 0f) glint.focus else frame.center
-                    val haze = if (sample) look.diffusion else .56f + look.diffusion * .44f
+                    val haze = if (sampled) look.diffusion else .56f + look.diffusion * .44f
                     val lens =
                         Lens(
                             frame,
@@ -255,7 +278,7 @@ internal fun Modifier.glass(
                             part?.trail ?: 0f,
                             part?.rail,
                             wash.toArgb(),
-                            sample,
+                            sampled,
                             if (part == null) edge else null,
                         )
                     drawIntoCanvas { painter.under(it.nativeCanvas, lens) }

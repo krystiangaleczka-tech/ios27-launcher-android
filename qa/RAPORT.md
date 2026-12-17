@@ -8,6 +8,16 @@ Wersja testowa obejmuje **33 z 42 zadań** po lokalnych próbach T24 i T27. Dla 
 - **62 zrzutów interfejsu** w testach z danymi demonstracyjnymi. Zestaw obejmuje 32 kombinacje wyglądu ikon. Zmienna godzina i bateria mogą różnić się między uruchomieniami.
 - **APK na Androida 12+** ma podpis v2, wyrównanie do stron 16 KB i certyfikat zgodny z wydaniami 0.1.0–0.4.0 z tego środowiska. Lint w trybie offline zakończył się bez uwag. Instalacja aktualizacji na telefonie wymaga osobnego sprawdzenia.
 
+## Szkło centrum sterowania
+
+Centrum sterowania może mieć własne szkło, ustawiane w sekcji **Centrum sterowania** ekranu **Wygląd i szkło**. Dostępne są trzy tryby (Pełne, Proste, Jednolite) i cztery suwaki. Bez tej opcji centrum wygląda tak jak wcześniej. [Opis w README](../README.md#szkło-i-kontrolki-po-041)
+
+- **123 testy zaliczone** w pełnym przebiegu `testDebugUnitTest`, bez błędów i pominięć. Doszły dwa testy. Pierwszy sprawdza zapis, odczyt starszego pliku bez nowego pola, odrzucenie wartości spoza zakresu i przeniesienie ustawień do centrum sterowania. Drugi przechodzi przez sekcję w ustawieniach. Sprawdza, że suwaki zmieniają tylko centrum, tryby ukrywają lub wyłączają suwaki, a zapis trafia do profilu. Na koniec potwierdza, że w trybie Jednolite kafelek ma samą ciemną barwę.
+- Doszły dwa zrzuty, `glass-center` i `tools-glass`. Odświeżono `glass-simple`, bo pod opcją Proste szkło widać nową sekcję. Pozostałe zrzuty różnią się od zapisanych tylko wskazówkami zegara i godziną, więc ich nie podmieniono.
+- Lint z dostępem do sieci zgłosił tylko 6 ostrzeżeń o nowszych wersjach zależności i Gradle. Podpisany APK 0.4.1 (5) nie zawiera tej zmiany.
+- W trybie Pełne kafelki pobierają tapetę jak szkło poza panelem. Pod panelem leży jej rozmyta kopia, więc przy małym rozmyciu kafelek pokazuje ostrzejszą tapetę niż jego otoczenie. Bez własnego szkła kafelki nadal nie pobierają tapety, a suwaki załamania, rozmycia i rozszczepienia ich nie zmieniają.
+- Na telefonie trzeba sprawdzić płynność panelu z pełnym szkłem na wszystkich kafelkach.
+
 ## Szkło po 0.4.1
 
 Trzy zmiany bez nowego numeru wersji. Szkło rysuje metoda z gałęzi `codex/liquid-glass` (PR #2) zamiast shadera AGSL i osobnego wariantu programowego. Łączenie soczewek używa wielomianowej gładkiej sumy z LiquidGlassKit. Przełącznik, suwak i wybór segmentu mają wymiary, sprężyny i sygnały dotykowe z tego projektu. [Opis w README](../README.md#szkło-i-kontrolki-po-041) · [Jak działa szkło](SZKLO.md)

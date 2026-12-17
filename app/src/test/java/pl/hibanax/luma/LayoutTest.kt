@@ -90,6 +90,47 @@ class LayoutTest {
     }
 
     @Test
+    fun controlCenterGlassIsOptionalCheckedAndOnlyChangesTheGlass() {
+        val saved = json.encodeToString(start)
+        val older = saved.replace(",\"controlCenter\":null", "")
+        assertNotEquals(saved, older)
+        assertNull(decodeLayout(older.encodeToByteArray()).profile.look.controlCenter)
+        val own = CenterGlass(GlassMode.Simple, .2f, .3f, .4f, .5f)
+        val tuned = start.update(start.profile.copy(look = Look(controlCenter = own)))
+        val copy = decodeLayout(json.encodeToString(tuned).encodeToByteArray())
+        assertEquals(own, copy.profile.look.controlCenter)
+        for (wrong in listOf(own.copy(opacity = 1.2f), own.copy(dispersion = -.1f)))
+            assertThrows(IllegalArgumentException::class.java) {
+                start.update(start.profile.copy(look = Look(controlCenter = wrong))).verified()
+            }
+
+        val look = Look(large = true, opacity = .7f, simpleGlass = false, controlCenter = own)
+        assertEquals(Look(large = true), Look(large = true).inCenter())
+        assertEquals(
+            look.copy(
+                opacity = .2f,
+                refraction = .3f,
+                diffusion = .4f,
+                dispersion = .5f,
+                simpleGlass = true,
+            ),
+            look.inCenter(),
+        )
+        assertFalse(look.panelGlass)
+        val full = Look(simpleGlass = true, controlCenter = own.copy(mode = GlassMode.Full))
+        assertFalse(full.inCenter().simpleGlass)
+        assertTrue(full.panelGlass)
+        assertFalse(Look().panelGlass)
+        val solid = Look(controlCenter = own.copy(mode = GlassMode.Solid))
+        assertTrue(solid.inCenter().solid)
+        assertFalse(solid.solid)
+        // Reduced transparency stays on in the control centre whatever its own mode.
+        val reduced = full.copy(solid = true)
+        assertTrue(reduced.inCenter().solid)
+        assertFalse(reduced.panelGlass)
+    }
+
+    @Test
     fun portableBackupForgetsBoundIdsAndUsage() {
         val s =
             start

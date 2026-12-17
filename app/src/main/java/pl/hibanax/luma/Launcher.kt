@@ -126,7 +126,8 @@ fun HomeActivity.Launcher() {
                         // Keep empty space between panel controls from passing taps to the grid.
                         Box(Modifier.fillMaxSize().pointerInput(Unit) { awaitCancellation() })
                         if (panel) {
-                            PanelBackdrop(image, style.solid)
+                            val centre = overlay == Screen.Tools || overlay == Screen.ToolDetails
+                            PanelBackdrop(image, (if (centre) style.inCenter() else style).solid)
                         } else if (blur && image != null) {
                             Image(
                                 image!!.frosted.asImageBitmap(),
@@ -219,7 +220,15 @@ private fun HomeActivity.Overlay(p: Layer) {
         Screen.WidgetSize -> WidgetGallery(p)
         Screen.Tools,
         Screen.ToolDetails,
-        Screen.ToolGallery -> Tools(p)
+        Screen.ToolGallery -> {
+            val look = LocalLook.current
+            CompositionLocalProvider(
+                LocalLook provides look.inCenter(),
+                LocalPanelGlass provides look.panelGlass,
+            ) {
+                Tools(p)
+            }
+        }
         Screen.Profiles,
         Screen.EditProfile -> Profiles(p)
         Screen.Alerts,

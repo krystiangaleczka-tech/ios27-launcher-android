@@ -47,6 +47,12 @@ Przełącznik, suwak i wybór segmentu zachowują się jak w LiquidGlassKit, a s
 - **Wybór segmentu**, np. Jasny, Ciemny i Auto, spoczywa jako biała pigułka. Przeciągnięta unosi się jako przezroczysta soczewka, rozciąga zgodnie z ruchem i łączy z poprzednim położeniem jak kropla.
 - Dwie soczewki przy zbliżeniu łączą się jedną gładką powierzchnią, bez szwu na styku.
 - Szkło rysuje metoda z gałęzi `codex/liquid-glass`. Środek wypełnia rozmyta tapeta, a siatka wzdłuż obrysu ugina ją przy brzegu i rozdziela barwy. Światło krawędzi leży nad treścią. Ten sam kod działa od Androida 12. Szkło na panelach, np. kafelki narzędzi, nie pobiera już tapety, więc jest ciemniejsze i bardziej jednolite.
+- **Centrum sterowania** może mieć własne szkło. Włącz **Ustawienia Luma → Wygląd i szkło → Centrum sterowania → Własne szkło**. Wybierz tryb **Pełne**, **Proste** albo **Jednolite** i ustaw krycie, załamanie, rozmycie oraz rozszczepienie barw. W trybie Pełne kafelki załamują tapetę pod panelem, więc suwaki zmieniają ich wygląd. Ustawienia dotyczą tylko centrum sterowania i bieżącego profilu. Po wyłączeniu przełącznika centrum wygląda jak reszta Lumy. Opcja **Ogranicz przezroczystość** obejmuje także centrum sterowania.
+
+<p>
+  <img src="qa/screens/glass-center.png" width="238" alt="Sekcja Centrum sterowania z trybami i czterema suwakami">
+  <img src="qa/screens/tools-glass.png" width="238" alt="Centrum sterowania z własnym pełnym szkłem">
+</p>
 
 Przy opcjach **Ogranicz ruch**, **Proste szkło** i **Ogranicz przezroczystość** gałki pozostają białe i nie rosną, a wybór segmentu nie unosi się.
 

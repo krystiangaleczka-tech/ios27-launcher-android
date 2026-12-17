@@ -84,7 +84,7 @@ fun HomeActivity.WallpaperSheet() {
             pick(if (lock) "lock" else "home")
         }
         Text("Powiększenie   %.2f ×".format(current.zoom))
-        Slider(current.zoom, { update(current.copy(zoom = it)) }, valueRange = 1f..4f)
+        GlassSlider(current.zoom, { update(current.copy(zoom = it)) }, valueRange = 1f..4f)
         if (!lock)
             Option("Rozmycie tapety", checked = current.blur) {
                 update(current.copy(blur = !current.blur))
@@ -98,7 +98,7 @@ fun HomeActivity.WallpaperSheet() {
                 pairDraft = pair.copy(serif = it == 1)
             }
             Text("Wysokość cyfr")
-            Slider(pair.tall, { pairDraft = pair.copy(tall = it) }, valueRange = .75f..2f)
+            GlassSlider(pair.tall, { pairDraft = pair.copy(tall = it) }, valueRange = .75f..2f)
             Option("Widżet baterii", checked = pair.battery) {
                 pairDraft = pair.copy(battery = !pair.battery)
             }

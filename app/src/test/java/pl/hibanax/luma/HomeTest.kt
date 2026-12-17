@@ -402,6 +402,59 @@ class HomeTest {
     }
 
     @Test
+    fun glassIconsAndWidgetsUseTheSelectedToneWithoutMovingTiles() {
+        preview()
+        val before = home.state
+        for (tone in listOf(Tone.Light, Tone.Dark)) {
+            ui.onNodeWithContentDescription("Ustawienia Luma").performClick()
+            ui.onNodeWithText("Dostosuj ikony").performScrollTo().performClick()
+            ui.onNodeWithText("Szklane").performClick()
+            ui.onNodeWithText(tone.title).performClick()
+            ui.onNodeWithContentDescription("Zapisz").performClick()
+            ui.runOnIdle {
+                val saved = LayoutStore(home.filesDir).load()
+                assertEquals(Style.Clear, saved.profile.look.style)
+                assertEquals(tone, saved.profile.look.tone)
+                assertEquals(before.tiles, saved.tiles)
+            }
+            capture(if (tone == Tone.Light) "glass-light" else "glass-dark")
+        }
+    }
+
+    @Test
+    fun glassControlsReactToDragAndRespectAccessibilitySettings() {
+        preview()
+        val before = home.state
+        ui.onNodeWithContentDescription("Ustawienia Luma").performClick()
+        ui.onNodeWithText("Wygląd i szkło").performScrollTo().performClick()
+        val slider = ui.onNodeWithContentDescription("Krycie szkła")
+        slider.performTouchInput {
+            down(center)
+            moveTo(percentOffset(.65f, .5f))
+        }
+        capture("glass-pressed")
+        slider.performTouchInput { up() }
+        ui.runOnIdle { assertTrue(home.look.opacity in 0.6f..0.72f) }
+        val motion = ui.onNodeWithText("Ogranicz ruch")
+        motion.performScrollTo().assertIsOff().performClick()
+        motion.assertIsOn()
+        val solid = ui.onNodeWithText("Ogranicz przezroczystość")
+        solid.performScrollTo().assertIsOff().performTouchInput {
+            swipe(centerRight.copy(x = right - 116f), centerRight.copy(x = right - 54f), 400)
+        }
+        solid.assertIsOn()
+        slider.assertIsNotEnabled()
+        ui.runOnIdle { assertTrue(home.look.solid && home.look.still) }
+        solid.performClick()
+        slider.assertIsEnabled()
+        ui.onNodeWithContentDescription("Zamknij").performClick()
+        ui.runOnIdle {
+            assertEquals(before, home.state)
+            assertEquals(before.profile.look, home.look)
+        }
+    }
+
+    @Test
     fun editingToolsPreservesOrderSizeAndGroup() {
         preview()
         fun open() {

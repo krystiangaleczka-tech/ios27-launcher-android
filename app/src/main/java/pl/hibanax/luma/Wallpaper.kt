@@ -74,11 +74,18 @@ object Pictures {
         val h = max(1, (height * factor).roundToInt())
         val scale = max(w.toFloat() / src.width, h.toFloat() / src.height) * p.zoom
         val image = createBitmap(w, h)
-        Canvas(image).apply {
-            translate((w - src.width * scale) * p.x, (h - src.height * scale) * p.y)
-            scale(scale, scale)
-            drawBitmap(src, 0f, 0f, Paint(Paint.FILTER_BITMAP_FLAG))
-        }
+        // A cached source may have been created at a different display density.
+        // Specify its crop in pixels so Canvas cannot apply a second density scale.
+        val scaledWidth = src.width * scale
+        val scaledHeight = src.height * scale
+        val left = (w - scaledWidth) * p.x
+        val top = (h - scaledHeight) * p.y
+        Canvas(image).drawBitmap(
+            src,
+            null,
+            RectF(left, top, left + scaledWidth, top + scaledHeight),
+            Paint(Paint.FILTER_BITMAP_FLAG),
+        )
         // A small, prefiltered texture can be sampled by all glass surfaces without capturing the
         // screen.
         val small = image.scale(max(1, w / 6), max(1, h / 6), true)

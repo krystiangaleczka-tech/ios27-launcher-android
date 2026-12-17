@@ -10,13 +10,14 @@ Wersja testowa obejmuje **33 z 42 zadań** po lokalnych próbach T24 i T27. Dla 
 
 ## Szkło po 0.4.1
 
-Dwie zmiany bez nowego numeru wersji. Łączenie soczewek używa wielomianowej gładkiej sumy z LiquidGlassKit. Przełącznik, suwak i wybór segmentu mają wymiary, sprężyny i sygnały dotykowe z tego projektu. [Opis w README](../README.md#kontrolki-szkła-po-041) · [Jak działa szkło](SZKLO.md)
+Trzy zmiany bez nowego numeru wersji. Szkło rysuje metoda z gałęzi `codex/liquid-glass` (PR #2) zamiast shadera AGSL i osobnego wariantu programowego. Łączenie soczewek używa wielomianowej gładkiej sumy z LiquidGlassKit. Przełącznik, suwak i wybór segmentu mają wymiary, sprężyny i sygnały dotykowe z tego projektu. [Opis w README](../README.md#szkło-i-kontrolki-po-041) · [Jak działa szkło](SZKLO.md)
 
-- **119 testów zaliczonych** w pełnym przebiegu `testDebugUnitTest`, bez błędów i pominięć. Doszło sześć testów: trzy dla łączenia soczewek, jeden dla przezroczystej gałki nad panelem i dwa dla przeciągania przełącznika.
-- **Odświeżono zrzuty** `glass`, `glass-grid`, `glass-simple` i `gestures`. Pozostałe zrzuty w `qa/screens` różniły się najwyżej zegarem, datą, minutnikiem lub pojedynczą linią pikseli, więc zostały bez zmian.
-- **Symulacja Skia** w [glass.py](glass.py) pokazuje 28 084 piksele zmienione przez rozszczepienie przy krawędziach i 0 w środkach.
+- **121 testów zaliczonych** w pełnym przebiegu `testDebugUnitTest`, bez błędów i pominięć. Testy szkła rysują ten sam kod co aplikacja. Od 0.4.1 doszło osiem testów: trzy dla łączenia soczewek, jeden dla toru pod przezroczystą gałką, dwa dla przeciągania przełącznika, jeden dla obrysu z krzywych i jeden dla szkła bez tapety.
+- Trzy testy szkła mają inne kryteria niż przy shaderze. Siatka tylko dodaje światło, więc na czystej bieli bez barwy krawędź nie jest widoczna. Test sprawdza ją tam, gdzie szkło nie jest białe. Rozciągniętą pigułkę porównujemy z jedną dłuższą pigułką, bo ukośna poświata zmienia jasność wzdłuż brzegu. Odłączona kropla może różnić się od osobnej soczewki o kilka poziomów jasności, bo siatka próbkuje oba obrysy w innych miejscach.
+- **Odświeżono wszystkie 15 zrzutów** w `qa/screens`. Wcześniejsza wersja tej sekcji błędnie podawała, że poza czterema zrzutami zmieniły się tylko zegar i data. Na `alerts` i `alert-actions` zmieniła się też pigułka wyboru.
 - Lint z dostępem do sieci zgłosił tylko 6 ostrzeżeń o nowszych wersjach zależności i Gradle. Podpisany APK 0.4.1 (5) nie zawiera tych zmian.
-- Na telefonie trzeba jeszcze sprawdzić wygląd gałek i soczewki na GPU, siłę sygnałów dotykowych i płynność sprężyn.
+- Skrypt `qa/glass.py` uruchamiał w Skia usunięty shader, więc usunięto go razem z opisem.
+- Na telefonie trzeba jeszcze sprawdzić wygląd i płynność siatki na GPU, siłę sygnałów dotykowych i sprężyny.
 
 ## Zmiany w 0.4.1
 

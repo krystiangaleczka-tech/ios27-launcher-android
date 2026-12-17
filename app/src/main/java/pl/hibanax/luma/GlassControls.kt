@@ -81,9 +81,9 @@ private val KnobHeld = DpSize(58.dp, 38.333.dp)
 private val KnobTint = Color(.9f, .95f, 1f, .15f)
 
 // Light bends through LiquidGlassKit's knob (index 1.11) and lens (1.1, thinner) much less than
-// through its panels (1.5). Shares of the panel's shift by the same bevel model as the shader.
-private const val KnobBend = .51f
-private const val LensBend = .29f
+// through its panels (1.5). Shares of the panel's shift through the rim's Snell bands.
+private const val KnobBend = .47f
+private const val LensBend = .27f
 
 private fun knobSize(swell: Float, density: Float) =
     Size(

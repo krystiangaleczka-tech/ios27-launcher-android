@@ -12,8 +12,6 @@ import java.security.MessageDigest
 import kotlin.math.*
 
 class Backdrop(val image: Bitmap, val frosted: Bitmap, val source: String) {
-    internal val samples by lazy { PaperSamples(image, frosted) }
-
     fun sample(x: Float, y: Float) =
         image[
             (image.width * x).toInt().coerceIn(0, image.width - 1),
@@ -97,11 +95,6 @@ object Pictures {
                 frosted,
                 p.source,
             )
-            .also {
-                // render() runs off the UI thread. Prepare the shared software texture here
-                // on Android 12 instead of blocking the first touch on a surface.
-                if (android.os.Build.VERSION.SDK_INT < 33) it.samples
-            }
     }
 
     // Two separable box passes approximate a soft blur on a tiny copy of the wallpaper.

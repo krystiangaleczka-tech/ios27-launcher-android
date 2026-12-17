@@ -1,15 +1,22 @@
 package pl.hibanax.luma
 
+import android.graphics.Bitmap
 import android.graphics.BitmapShader
+import android.graphics.BlendMode
 import android.graphics.Canvas
+import android.graphics.LinearGradient
+import android.graphics.Matrix
 import android.graphics.Paint
-import android.graphics.RuntimeShader
+import android.graphics.Path
+import android.graphics.PathMeasure
+import android.graphics.PorterDuff
+import android.graphics.RadialGradient
 import android.graphics.Shader
-import android.os.Build
-import androidx.annotation.RequiresApi
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.unit.IntSize
+import androidx.core.graphics.createBitmap
+import androidx.core.graphics.withClip
 import kotlin.math.*
 
 /**
@@ -23,7 +30,11 @@ internal data class Rail(
     val split: Float = bounds.right,
 )
 
-/** Coordinates stay in physical pixels. No screen readback or capture of another app. */
+/**
+ * One glass surface in local physical pixels. [origin] and [window] place the wallpaper under it.
+ * [outline] is the surface's own shape. Without it the glass is a rounded box at [bounds], joined
+ * with its trailing copy [trail] pixels away. No screen readback or capture of another app.
+ */
 internal data class Lens(
     val bounds: Rect,
     val radius: Float,
@@ -40,19 +51,16 @@ internal data class Lens(
     val trail: Float = 0f,
     val rail: Rail? = null,
     val wash: Int = 0,
+    val sample: Boolean = true,
+    val outline: Path? = null,
 ) {
-    val shoulder
-        get() = min(min(bounds.width, bounds.height) * .34f, density * 17f)
-
-    val diffusion
-        get() = haze * (1f - .46f * lift)
-
-    val depth
-        get() = bend * shoulder * (.89f + .38f * lift)
+    /** Depth of the curved rim. */
+    val bevel
+        get() = max(0f, minOf(16f * density, min(bounds.width, bounds.height) * .225f, radius * .78f))
 
     /**
      * Smooth union distance between the leading and trailing drop, as in LiquidGlassKit. Zero while
-     * their straight runs overlap, so a stretched pill keeps its outline. Mirrors the shader.
+     * their straight runs overlap, so a stretched pill keeps its outline.
      */
     val spacing: Float
         get() {
@@ -71,214 +79,473 @@ internal data class Lens(
             )
 }
 
-internal fun interface GlassPainter {
-    fun draw(canvas: Canvas, lens: Lens)
+// The mesh was tuned at the default settings, so those give its exact look.
+private val Defaults = Look()
+
+/** Share of the frosted wallpaper in the middle. The default blur is almost all frost. */
+internal fun frostOf(haze: Float) = 1f - (1f - haze.coerceIn(0f, 1f)).pow(2.93f)
+
+// More samples close to the rim, where refraction and reflected light change fastest. The outer
+// strip extends past the clip to cover antialiased edges.
+private class Band(val inset: Float) {
+    private val edge = 1f - max(0f, inset)
+    private val sine = edge * edge
+    // Snell's law, air to glass. The lateral shift tapers to zero at the centre.
+    val shift = 1.55f * tan(asin(sine) - asin(sine / 1.48f))
+    val fresnel = edge.pow(5)
+    val alpha = (edge * .94f * 255).roundToInt() shl 24
 }
 
-// Screenshot and print canvases can be software even on a recent Android release.
-// Build each painter lazily and retain its shader or buffers with the surface.
-internal class SurfacePainter(private val paper: Backdrop) : GlassPainter {
-    private val software by lazy(LazyThreadSafetyMode.NONE) { RasterGlass(paper) }
-    private val accelerated by
-        lazy(LazyThreadSafetyMode.NONE) {
-            if (Build.VERSION.SDK_INT >= 33) {
-                try {
-                    OpticalShader(paper)
-                } catch (_: IllegalArgumentException) {
-                    software
-                }
-            } else software
-        }
+private val bands = listOf(-.06f, 0f, .045f, .11f, .23f, .44f, .7f, 1f).map(::Band)
 
-    override fun draw(canvas: Canvas, lens: Lens) {
-        if (lens.bounds.isEmpty || lens.window.width <= 0 || lens.window.height <= 0) return
-        (if (canvas.isHardwareAccelerated) accelerated else software).draw(canvas, lens)
+/**
+ * Only the bevel needs a mesh. It follows the real outline, so capsules, rounded panels, the icon's
+ * cubic path and two merging drops all bend the same way on every Android version. Each contour gets
+ * its own winding. [depth] limits how far a rim reaches into a thin neck.
+ */
+private class Rim(
+    path: Path,
+    bevel: Float,
+    dp: Float,
+    bend: Float,
+    spread: Float,
+    refract: Boolean,
+    depth: ((Float, Float, Float, Float) -> Float)?,
+) {
+    private val positions: FloatArray
+    private val coords: Array<FloatArray>
+    private val colors: Array<IntArray>
+    private val lights: IntArray
+    private val indices: ShortArray
+
+    init {
+        val contours = ArrayList<FloatArray>()
+        val measure = PathMeasure(path, true)
+        val pos = FloatArray(2)
+        val tan = FloatArray(2)
+        var total = 0
+        while (true) {
+            val length = measure.length
+            if (length > 0f) {
+                val steps = ceil(length / (3f * dp)).toInt().coerceIn(16, 1024)
+                if (total + steps > 2048) break
+                val samples = FloatArray(4 * steps)
+                for (i in 0 until steps) {
+                    measure.getPosTan(length * i / steps, pos, tan)
+                    samples[4 * i] = pos[0]
+                    samples[4 * i + 1] = pos[1]
+                    samples[4 * i + 2] = tan[0]
+                    samples[4 * i + 3] = tan[1]
+                }
+                contours += samples
+                total += steps
+            }
+            if (!measure.nextContour()) break
+        }
+        val dispersion = floatArrayOf(1f - spread, 1f, 1f + spread)
+        val count = bands.size * total
+        positions = FloatArray(2 * count)
+        coords = Array(if (refract) dispersion.size else 0) { FloatArray(2 * count) }
+        colors = Array(coords.size) { IntArray(count) }
+        lights = IntArray(count)
+        indices = ShortArray(6 * total * (bands.size - 1))
+
+        var base = 0
+        var index = 0
+        for (samples in contours) {
+            val steps = samples.size / 4
+            var area = 0f
+            for (i in 0 until steps) {
+                val n = (i + 1) % steps
+                area += samples[4 * i] * samples[4 * n + 1] - samples[4 * n] * samples[4 * i + 1]
+            }
+            // With y pointing down, a positive area turns clockwise and the inside is on the right.
+            val winding = if (area < 0f) -1f else 1f
+            for (i in 0 until steps) {
+                val px = samples[4 * i]
+                val py = samples[4 * i + 1]
+                val nx = -samples[4 * i + 3] * winding
+                val ny = samples[4 * i + 2] * winding
+                val incidence = nx * .56f + ny * .8285f
+                val glint = abs(incidence).pow(5) * if (incidence > 0) 1f else .72f
+                val reach = depth?.invoke(px, py, nx, ny) ?: bevel
+                for (j in bands.indices) {
+                    val v = base + j * steps + i
+                    val band = bands[j]
+                    val inset = min(bevel * band.inset, reach)
+                    val x = px + nx * inset
+                    val y = py + ny * inset
+                    positions[2 * v] = x
+                    positions[2 * v + 1] = y
+                    val rim = (1.45f - inset / dp).coerceIn(0f, 1f)
+                    val reflection =
+                        (.16f + .62f * glint) * rim + (.10f + .32f * glint) * band.fresnel
+                    lights[v] = (reflection.coerceAtMost(1f) * 255).roundToInt() shl 24 or 0xffffff
+                    for (channel in coords.indices) {
+                        colors[channel][v] = band.alpha or (0xff0000 shr (8 * channel))
+                        val d = bevel * band.shift * bend * dispersion[channel]
+                        coords[channel][2 * v] = x + nx * d
+                        coords[channel][2 * v + 1] = y + ny * d
+                    }
+                    if (j == 0) continue
+                    // Join neighbouring samples into two triangles, closing the last segment.
+                    val next = base + j * steps + (i + 1) % steps
+                    indices[index++] = v.toShort()
+                    indices[index++] = next.toShort()
+                    indices[index++] = (v - steps).toShort()
+                    indices[index++] = next.toShort()
+                    indices[index++] = (next - steps).toShort()
+                    indices[index++] = (v - steps).toShort()
+                }
+            }
+            base += bands.size * steps
+        }
+    }
+
+    private fun draw(canvas: Canvas, paint: Paint, tex: FloatArray?, colors: IntArray) {
+        if (indices.isEmpty()) return
+        canvas.drawVertices(
+            Canvas.VertexMode.TRIANGLES,
+            positions.size,
+            positions,
+            0,
+            tex,
+            0,
+            colors,
+            0,
+            indices,
+            0,
+            indices.size,
+            paint,
+        )
+    }
+
+    fun refract(canvas: Canvas, paint: Paint) {
+        // Composite the red sample over the frost, then add green and blue with the same
+        // coverage. There is no full-screen intermediate layer.
+        for (i in coords.indices) {
+            paint.blendMode = if (i == 0) BlendMode.SRC_OVER else BlendMode.PLUS
+            draw(canvas, paint, coords[i], colors[i])
+        }
+        paint.blendMode = BlendMode.SRC_OVER
+    }
+
+    fun reflect(canvas: Canvas, paint: Paint) = draw(canvas, paint, null, lights)
+}
+
+/**
+ * The leading drop and its trailing copy joined by LiquidGlassKit's polynomial smooth union. Every
+ * vertical cut through two equal drops on one line is a single span, so each separate piece is a
+ * top and a bottom curve.
+ */
+private class Drops(lens: Lens) {
+    private val r = min(lens.radius, min(lens.bounds.width, lens.bounds.height) / 2)
+    private val hx = lens.bounds.width / 2 - r
+    private val hy = lens.bounds.height / 2 - r
+    private val half = lens.bounds.height / 2
+    private val a = lens.bounds.center.x
+    private val b = a + lens.trail
+    private val cy = lens.bounds.center.y
+    private val k = lens.spacing
+
+    private fun box(x: Float, dy: Float, c: Float): Float {
+        val qx = abs(x - c) - hx
+        val qy = abs(dy) - hy
+        return hypot(max(qx, 0f), max(qy, 0f)) + min(max(qx, qy), 0f) - r
+    }
+
+    fun distance(x: Float, y: Float): Float {
+        val p = box(x, y - cy, a)
+        val q = box(x, y - cy, b)
+        if (k <= 0f) return min(p, q)
+        val h = (.5f + .5f * (q - p) / k).coerceIn(0f, 1f)
+        return q + (p - q) * h - k * h * (1 - h)
+    }
+
+    private fun height(x: Float): Float {
+        if (distance(x, cy) >= 0f) return 0f
+        var lo = 0f
+        var hi = half + k
+        repeat(20) {
+            val mid = (lo + hi) / 2
+            if (distance(x, cy + mid) < 0f) lo = mid else hi = mid
+        }
+        return lo
+    }
+
+    private fun edge(outside: Float, inside: Float): Float {
+        var o = outside
+        var i = inside
+        repeat(18) {
+            val mid = (o + i) / 2
+            if (distance(mid, cy) < 0f) i = mid else o = mid
+        }
+        return (o + i) / 2
+    }
+
+    private fun piece(out: Path, left: Float, right: Float, density: Float) {
+        val n = ((right - left) / density).roundToInt().coerceIn(24, 240)
+        val xs = FloatArray(n + 1) { left + (right - left) * (1 - cos(PI.toFloat() * it / n)) / 2 }
+        val hs = FloatArray(n + 1) { height(xs[it]) }
+        out.moveTo(xs[0], cy - hs[0])
+        for (i in 1..n) out.lineTo(xs[i], cy - hs[i])
+        for (i in n downTo 0) out.lineTo(xs[i], cy + hs[i])
+        out.close()
+    }
+
+    fun outline(out: Path, density: Float) {
+        out.reset()
+        val from = min(a, b) - hx - r - 1f
+        val to = max(a, b) + hx + r + 1f
+        val step = max(.5f, density * .5f)
+        var x = from
+        var start = from
+        var inside = false
+        while (x <= to) {
+            val next = x + step
+            val now = distance(next, cy) < 0f
+            if (now != inside) {
+                if (now) start = edge(x, next) else piece(out, start, edge(next, x), density)
+                inside = now
+            }
+            x = next
+        }
+    }
+
+    /** How far the rim may reach before it meets the rim from the other side of a neck. */
+    fun depth(x: Float, y: Float, nx: Float, ny: Float, bevel: Float): Float {
+        var last = distance(x, y)
+        val step = max(bevel / 8f, .5f)
+        var t = step
+        while (t <= bevel) {
+            val d = distance(x + nx * t, y + ny * t)
+            if (d > last - step * .25f) return max(0f, t - step)
+            last = d
+            t += step
+        }
+        return bevel
+    }
+}
+
+/** Both images share coordinates with the window. Moving a surface only changes the transform. */
+private class WallpaperPaint(private val bitmap: Bitmap) {
+    private val matrix = Matrix()
+    private val shader = BitmapShader(bitmap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
+    val paint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG).also { it.shader = shader }
+
+    fun at(lens: Lens, alpha: Float = 1f): Paint {
+        matrix.setScale(
+            lens.window.width.toFloat() / bitmap.width,
+            lens.window.height.toFloat() / bitmap.height,
+        )
+        matrix.postTranslate(-lens.origin.x, -lens.origin.y)
+        shader.setLocalMatrix(matrix)
+        paint.alpha = (alpha.coerceIn(0f, 1f) * 255).roundToInt()
+        paint.blendMode = BlendMode.SRC_OVER
+        return paint
+    }
+}
+
+/** A small picture of what lies under a clear knob: wallpaper, panel pigment and its track. */
+private class Underlay {
+    var bitmap: Bitmap? = null
+        private set
+
+    private val canvas = Canvas()
+    private val matrix = Matrix()
+    private var shader: BitmapShader? = null
+    val paint = Paint(Paint.FILTER_BITMAP_FLAG or Paint.ANTI_ALIAS_FLAG)
+
+    fun prepare(area: android.graphics.Rect): Canvas {
+        val w = max(1, area.width())
+        val h = max(1, area.height())
+        if (bitmap?.width != w || bitmap?.height != h) {
+            bitmap = createBitmap(w, h).also {
+                shader = BitmapShader(it, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP)
+                paint.shader = shader
+            }
+        }
+        canvas.setBitmap(bitmap)
+        canvas.drawColor(0, PorterDuff.Mode.CLEAR)
+        canvas.save()
+        canvas.translate(-area.left.toFloat(), -area.top.toFloat())
+        matrix.setTranslate(area.left.toFloat(), area.top.toFloat())
+        shader?.setLocalMatrix(matrix)
+        return canvas
+    }
+
+    fun done() {
+        canvas.restore()
+        canvas.setBitmap(null)
     }
 }
 
 /**
- * The two images share UVs. The lip acts like a curved interface between air and glass. Only the
- * image behind the surface goes through this pass. Text, icons and accessibility targets are
- * ordinary Compose children.
+ * Frosted wallpaper in the middle, a rim mesh that bends the sharp wallpaper by Snell's law with
+ * separate red, green and blue samples, the panel's pigment and a soft wash. Edge light is painted
+ * after the content. One path for hardware, software and Android 12 canvases.
  */
-@RequiresApi(33)
-internal class OpticalShader(private val paper: Backdrop) : GlassPainter {
-    private val shader =
-        RuntimeShader(OPTICS).apply {
-            fun texture(bitmap: android.graphics.Bitmap) =
-                BitmapShader(bitmap, Shader.TileMode.CLAMP, Shader.TileMode.CLAMP).apply {
-                    setFilterMode(BitmapShader.FILTER_MODE_LINEAR)
+internal class MeshGlass(private val paper: Backdrop?) {
+    private val sharp = paper?.let { WallpaperPaint(it.image) }
+    private val frost = paper?.let { WallpaperPaint(it.frosted) }
+    private val fill = Paint(Paint.ANTI_ALIAS_FLAG)
+    private val light = Paint()
+    private val shape = Path()
+    private val track = Path()
+    private val middle = Underlay()
+    private val beneath = Underlay()
+    private var rim: Rim? = null
+    private var key: Any? = null
+    private var drawn: Lens? = null
+
+    private data class Key(
+        val bounds: Rect,
+        val radius: Float,
+        val trail: Float,
+        val outline: Path?,
+        val density: Float,
+        val bend: Float,
+        val spread: Float,
+        val refract: Boolean,
+    )
+
+    private fun backdrop(lens: Lens) =
+        lens.sample && paper != null && lens.window.width > 0 && lens.window.height > 0
+
+    private fun bend(lens: Lens) = max(0f, lens.bend / Defaults.refraction)
+
+    private fun prepare(lens: Lens): Rim {
+        val refract = (backdrop(lens) || lens.rail != null) && bend(lens) > 0f
+        val spread = .055f * max(0f, lens.prism) / Defaults.dispersion
+        val next =
+            Key(lens.bounds, lens.radius, lens.trail, lens.outline, lens.density, bend(lens), spread, refract)
+        rim?.let { if (key == next) return it }
+        val bevel = lens.bevel
+        var depth: ((Float, Float, Float, Float) -> Float)? = null
+        shape.reset()
+        when {
+            lens.outline != null -> shape.set(lens.outline)
+            abs(lens.trail) < .5f -> {
+                val r = min(lens.radius, min(lens.bounds.width, lens.bounds.height) / 2)
+                with(lens.bounds) { shape.addRoundRect(left, top, right, bottom, r, r, Path.Direction.CW) }
+            }
+            else ->
+                Drops(lens).also { drops ->
+                    drops.outline(shape, lens.density)
+                    depth = { x, y, nx, ny -> drops.depth(x, y, nx, ny, bevel) }
                 }
-            setInputShader("detail", texture(paper.image))
-            setInputShader("diffuse", texture(paper.frosted))
         }
-    private val paint = Paint(Paint.ANTI_ALIAS_FLAG).also { it.shader = shader }
+        key = next
+        return Rim(shape, bevel, lens.density, bend(lens), spread, refract, depth).also { rim = it }
+    }
 
-    override fun draw(canvas: Canvas, lens: Lens) =
-        with(lens) {
-            shader.setFloatUniform(
-                "box",
-                bounds.center.x,
-                bounds.center.y,
-                bounds.width / 2,
-                bounds.height / 2,
-            )
-            shader.setFloatUniform("edge", radius, shoulder, depth, density)
-            shader.setFloatUniform("finish", opacity, if (dark) 1f else 0f, diffusion, prism)
-            shader.setFloatUniform("finger", focus.x, focus.y, lift, trail)
-            shader.setFloatUniform(
-                "screen",
-                origin.x,
-                origin.y,
-                1f / window.width,
-                1f / window.height,
-            )
-            shader.setFloatUniform(
-                "texels",
-                paper.image.width.toFloat(),
-                paper.image.height.toFloat(),
-                paper.frosted.width.toFloat(),
-                paper.frosted.height.toFloat(),
-            )
-            fun colour(name: String, argb: Int) =
-                shader.setFloatUniform(
-                    name,
-                    android.graphics.Color.red(argb) / 255f,
-                    android.graphics.Color.green(argb) / 255f,
-                    android.graphics.Color.blue(argb) / 255f,
-                    android.graphics.Color.alpha(argb) / 255f,
+    private fun dye(lens: Lens) =
+        ((lens.opacity.coerceIn(0f, 1f) * 255).roundToInt() shl 24) or
+            (if (lens.dark) 0x171825 else 0xfafbff)
+
+    private fun paintUnderlay(target: Underlay, lens: Lens, area: android.graphics.Rect, frosted: Boolean) {
+        val c = target.prepare(area)
+        val box = android.graphics.RectF(area)
+        if (backdrop(lens)) {
+            c.drawRect(box, sharp!!.at(lens))
+            if (frosted) c.drawRect(box, frost!!.at(lens, frostOf(lens.haze)))
+        }
+        fill.color = dye(lens)
+        c.drawRect(box, fill)
+        lens.rail?.let { rail ->
+            val r = min(rail.bounds.width, rail.bounds.height) / 2
+            track.reset()
+            with(rail.bounds) { track.addRoundRect(left, top, right, bottom, r, r, Path.Direction.CW) }
+            c.withClip(track) {
+                fill.color = rail.left
+                drawRect(rail.bounds.left, rail.bounds.top, rail.split, rail.bounds.bottom, fill)
+                fill.color = rail.right
+                drawRect(rail.split, rail.bounds.top, rail.bounds.right, rail.bounds.bottom, fill)
+            }
+        }
+        target.done()
+    }
+
+    /** Everything under the surface's content. */
+    fun under(canvas: Canvas, lens: Lens) {
+        if (lens.bounds.isEmpty) return
+        val rim = prepare(lens)
+        canvas.withClip(shape) {
+            if (lens.rail != null) {
+                // The track lies above the panel's pigment and bends with the wallpaper at the rim.
+                if (drawn != lens || middle.bitmap == null) {
+                    val reach = lens.bevel * 1.7f * bend(lens) * 1.2f + 2f
+                    val area =
+                        with(lens.expanded) {
+                            android.graphics.Rect(
+                                floor(left - reach).toInt(),
+                                floor(top - reach).toInt(),
+                                ceil(right + reach).toInt(),
+                                ceil(bottom + reach).toInt(),
+                            )
+                        }
+                    paintUnderlay(middle, lens, area, frosted = true)
+                    paintUnderlay(beneath, lens, area, frosted = false)
+                    drawn = lens
+                }
+                canvas.drawPath(shape, middle.paint)
+                rim.refract(canvas, beneath.paint)
+            } else {
+                if (backdrop(lens)) {
+                    val share = frostOf(lens.haze)
+                    if (share < 1f) canvas.drawPath(shape, sharp!!.at(lens))
+                    if (share > 0f) canvas.drawPath(shape, frost!!.at(lens, share))
+                    rim.refract(canvas, sharp!!.at(lens))
+                }
+                fill.color = dye(lens)
+                canvas.drawPath(shape, fill)
+            }
+            val box = lens.expanded
+            fill.color = -1
+            fill.shader =
+                LinearGradient(
+                    box.left,
+                    box.top,
+                    box.right,
+                    box.bottom,
+                    intArrayOf(0x26ffffff, 0x09ffffff, 0x00ffffff, 0x17ffffff),
+                    floatArrayOf(0f, .4f, .72f, 1f),
+                    Shader.TileMode.CLAMP,
                 )
-            val line = rail?.bounds ?: Rect.Zero
-            shader.setFloatUniform(
-                "track",
-                line.center.x,
-                line.center.y,
-                line.width / 2,
-                line.height / 2,
-            )
-            shader.setFloatUniform("cut", rail?.split ?: 0f)
-            colour("stripe", rail?.left ?: 0)
-            colour("beyond", rail?.right ?: 0)
-            colour("wash", wash)
-            val area = expanded
-            canvas.drawRect(area.left, area.top, area.right, area.bottom, paint)
+            canvas.drawPath(shape, fill)
+            fill.shader = null
+            if (lens.wash ushr 24 != 0) {
+                fill.color = lens.wash
+                canvas.drawPath(shape, fill)
+            }
+            if (lens.lift > 0f) {
+                // The light under a finger, as the Codex touch layer draws it.
+                fill.shader =
+                    RadialGradient(
+                        lens.focus.x,
+                        lens.focus.y,
+                        68f * lens.density,
+                        0x42ffffff,
+                        0x00ffffff,
+                        Shader.TileMode.CLAMP,
+                    )
+                fill.alpha = (lens.lift.coerceIn(0f, 1f) * 255).roundToInt()
+                canvas.drawPath(shape, fill)
+                fill.shader = null
+                fill.alpha = 255
+            }
         }
-}
-
-private const val OPTICS =
-    """
-uniform shader detail;
-uniform shader diffuse;
-uniform float4 box;
-uniform float4 edge;
-uniform float4 finish;
-uniform float4 finger;
-uniform float4 screen;
-uniform float4 texels;
-uniform float4 stripe;
-uniform float4 beyond;
-uniform float4 track;
-uniform float cut;
-uniform float4 wash;
-
-// A rounded contour and its outward unit normal, including the straight runs.
-float3 contour(float2 local) {
-    float2 delta = abs(local) - (box.zw - edge.xx);
-    float2 corner = max(delta, float2(0.0));
-    float arc = length(corner);
-    float2 axis = delta.x > delta.y ? float2(1.0,0.0) : float2(0.0,1.0);
-    float2 direction = arc > 0.0001 ? corner / max(arc,0.0001) : axis;
-    return float3(arc + min(0.0,max(delta.x,delta.y)) - edge.x, direction * sign(local));
-}
-
-float3 sampleAt(float2 pt, float fog) {
-    float2 uv = clamp((screen.xy + pt) * screen.zw, 0.0, 1.0);
-    float3 clearColor = detail.eval(uv * texels.xy).rgb;
-    float3 softColor = diffuse.eval(uv * texels.zw).rgb;
-    return mix(clearColor,softColor,fog);
-}
-
-// The track a clear knob rests on. It lies on the panel, above its pigment, and bends at the rim
-// like the rest of the backdrop. Zero half size: no track.
-float4 railAt(float2 pt) {
-    float radius = min(track.z, track.w);
-    float2 q = abs(pt - track.xy) - (track.zw - float2(radius));
-    float d = length(max(q, float2(0.0))) + min(max(q.x,q.y), 0.0) - radius;
-    float4 c = mix(stripe, beyond, smoothstep(-0.5, 0.5, pt.x - cut));
-    return float4(c.rgb, c.a * (1.0 - smoothstep(-0.5, 0.5, d)));
-}
-
-// LiquidGlassKit's polynomial smooth union. Its exact gradient is the same mix of both
-// gradients, so light and refraction follow one continuous outline instead of two shells.
-float4 coalesce(float3 a, float3 b, float k) {
-    float h = k > 0.0 ? clamp(0.5 + 0.5*(b.x-a.x)/k, 0.0, 1.0) : step(a.x, b.x);
-    float2 n = mix(b.yz, a.yz, h);
-    return float4(mix(b.x, a.x, h) - k*h*(1.0-h), n / max(length(n), 0.0001), h);
-}
-
-half4 main(float2 pixel) {
-    float2 p = pixel - box.xy;
-    float3 hit = contour(p);
-    float2 middle = box.xy;
-    if (abs(finger.w) > 0.001) {
-        // The trailing volume is a second drop of the same glass. Each drop refracts around
-        // its own centre and both share one bridge while they are within merge spacing.
-        // Overlapping straight runs already form one longer pill, so smoothing starts only
-        // once a notch appears and a stretched pill keeps its outline. Keep in step with
-        // Lens.spacing, which the software path uses.
-        float run = 2.0*max(0.0, box.z-edge.x);
-        float spacing = 0.5*min(box.z,box.w) *
-                        smoothstep(run, run+max(edge.x,0.001), abs(finger.w));
-        float4 joined = coalesce(hit, contour(p - float2(finger.w,0.0)), spacing);
-        hit = joined.xyz;
-        middle = box.xy + float2(finger.w*(1.0-joined.w), 0.0);
-    }
-    float mask = 1.0 - smoothstep(-0.65,0.65,hit.x);
-    if (mask < 0.001) return half4(0.0);
-    float inset = max(0.0,-hit.x);
-    float lip = 1.0 - smoothstep(0.0,edge.y,inset);
-    float2 n = hit.yz;
-    float lift = finger.z;
-
-    // Tangential travel through the curved bevel compared with air, for n=1.48.
-    float sine = lip * 0.89;
-    float offset = edge.z * sine * (inversesqrt(1.0-sine*sine) - inversesqrt(2.1904-sine*sine));
-    float2 local = pixel - n * offset - (pixel - middle + (middle-finger.xy)*lift*0.42) *
-                   ((0.016 + 0.044*lift) * edge.z / max(edge.y,0.01));
-    float fog = finish.z * (1.0 - 0.42*lip);
-    float3 rgb = sampleAt(local,fog);
-    if (offset > 0.03 && finish.w > 0.0) {
-        float2 split = n * min(2.7*edge.w, offset * 0.18) * finish.w;
-        rgb.r = sampleAt(local+split, fog).r;
-        rgb.b = sampleAt(local-split, fog).b;
     }
 
-    // Subtle vibrancy. Keep a little more dark tint behind white glyphs in daylight.
-    float value = dot(rgb,float3(0.213,0.715,0.072));
-    rgb = mix(float3(value),rgb,1.19 + lift*0.12);
-    float opacity = min(1.0, finish.x + 0.16 * finish.y * smoothstep(0.46,0.94,value) * (1.0-finish.x));
-    float3 dye = mix(float3(0.976,0.984,1.0),float3(0.078,0.079,0.122),finish.y);
-    rgb = mix(rgb,dye,opacity);
-    if (track.z > 0.0) {
-        float4 line = railAt(local);
-        rgb = mix(rgb, line.rgb, line.a);
+    /** Light on the rim, painted over the surface's content. */
+    fun over(canvas: Canvas, lens: Lens) {
+        if (lens.bounds.isEmpty) return
+        val rim = prepare(lens)
+        canvas.withClip(shape) { rim.reflect(this, light) }
     }
-    rgb = mix(rgb, wash.rgb, wash.a);
 
-    float2 lamp = float2(-0.74,-1.0) + 1.15*lift*(finger.xy-box.xy)/box.zw;
-    lamp = lamp / max(0.01,length(lamp));
-    float incidence = dot(n,lamp);
-    float spot = pow(max(incidence,0.0),5.0) + 0.68 * pow(max(-incidence,0.0),8.0);
-    float fresnel = 0.042 + 0.958 * pow(1.0 - sqrt(1.0-sine*sine), 5.0);
-    float rim = 1.0 - smoothstep(0.42,1.24,inset/edge.w);
-    float shade = lip * (1.0-rim) * (0.14 - 0.07*incidence);
-    rgb *= 1.0 - shade;
-    float reflection = (0.13+spot*0.86)*rim + lip*(fresnel + spot*0.25);
-    float2 cursor = (pixel-finger.xy) / min(106.0*edge.w,box.w + 36.0*edge.w);
-    float shine = lift * 0.24 * exp(-dot(cursor,cursor)*2.1);
-    float caustic = 1.0-smoothstep(0.0,0.22,abs(lip-0.50));
-    reflection += shine + 0.075 * caustic * (0.4+spot) + 0.034 * (1.0-p.y/box.w);
-    rgb = mix(rgb,float3(1.0), clamp(reflection,0.0,0.95));
-    return half4(clamp(rgb,0.0,1.0)*mask,mask);
+    fun draw(canvas: Canvas, lens: Lens) {
+        under(canvas, lens)
+        over(canvas, lens)
+    }
 }
-"""

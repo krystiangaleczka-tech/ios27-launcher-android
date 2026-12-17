@@ -57,10 +57,11 @@ T12   Stabilność zmian
 T13   Wspólna warstwa szkła
       Własne szkło na docku, w menu, panelach i kontrolkach. Ugięcie obrazu,
       rozszczepienie barw, łączenie soczewek i reakcję na dotyk sprawdzono na
-      danych testowych. Android 12 ma ścieżkę programową. Dostępny jest też
-      uproszczony wygląd bez refrakcji. Pomiary na sprzęcie pozostają w T34.
-      Po 0.4.1 łączenie soczewek używa gładkiej sumy z LiquidGlassKit.
-      Przełącznik, suwak i wybór segmentu mają jego wymiary i zachowanie.
+      danych testowych. Dostępny jest też uproszczony wygląd bez refrakcji.
+      Pomiary na sprzęcie pozostają w T34. Po 0.4.1 szkło rysuje metoda
+      z gałęzi codex/liquid-glass, jednakowa od Androida 12. Łączenie soczewek
+      używa gładkiej sumy z LiquidGlassKit. Przełącznik, suwak i wybór
+      segmentu mają jego wymiary i zachowanie.
       Testy objęły krótkie przeciągnięcie przełącznika i powrót do stanu.
 
 T14   Rozmiar i kolor ikon

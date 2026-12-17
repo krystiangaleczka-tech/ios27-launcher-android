@@ -108,8 +108,9 @@ internal fun Look.coverage(strength: Float, sample: Boolean = true, dark: Boolea
             .coerceIn(0f, 1f)
 
 /**
- * The backdrop is sampled in window coordinates, while highlights and refraction follow the local
- * outline. Only the backing surface is painted, never its children.
+ * The wallpaper is sampled in window coordinates. Frost fills the middle and a mesh along the real
+ * outline bends the sharp wallpaper at the rim. Light on the rim is painted over the children.
+ * Without [sample] the surface keeps only its pigment, wash and rim light, for glass on a panel.
  */
 @Composable
 internal fun Modifier.glass(
@@ -130,7 +131,7 @@ internal fun Modifier.glass(
     val paper = LocalBackdrop.current
     val window = LocalDisplay.current
     val base = if (dark) Color(0xff171825) else Color(0xfffafbff)
-    val simple = look.solid || look.simpleGlass || paper == null
+    val simple = look.solid || look.simpleGlass
     // Stronger tint for small controls in the panels. Haze, surface curvature and dispersion are
     // independent of the pigment.
     val coverage =
@@ -151,7 +152,7 @@ internal fun Modifier.glass(
             label = "Ruch szkła",
         )
     var origin by remember { mutableStateOf(Offset.Zero) }
-    val painter = remember(paper, simple) { if (simple) null else SurfacePainter(paper) }
+    val painter = remember(paper, simple) { if (simple) null else MeshGlass(paper) }
     val motion =
         if (!moving || !interactive) Modifier
         else
@@ -179,12 +180,19 @@ internal fun Modifier.glass(
         .clip(shape)
         .onGloballyPositioned { origin = it.positionInRoot() }
         .drawWithCache {
+            val outline = shape.createOutline(size, layoutDirection, this)
             val radius =
-                when (val outline = shape.createOutline(size, layoutDirection, this)) {
+                when (outline) {
                     is Outline.Rounded -> outline.roundRect.topLeftCornerRadius.x
                     is Outline.Generic -> size.minDimension * .268f
                     else -> 0f
                 }
+            // The rim follows the real outline, the icon's cubic path included.
+            val edge =
+                if (painter == null) null else Path().apply { addOutline(outline) }.asAndroidPath()
+            val curve =
+                (outline as? Outline.Rounded)?.roundRect?.topLeftCornerRadius?.x
+                    ?: (size.minDimension * .2f)
             val image =
                 if (!look.solid && simple && sample) paper?.frosted?.asImageBitmap() else null
             val rim =
@@ -193,11 +201,13 @@ internal fun Modifier.glass(
                         listOf(White.copy(.54f), White.copy(.06f), White.copy(.31f))
                     )
                 else null
-            onDrawBehind {
-                if (size.isEmpty()) return@onDrawBehind
-                val part = region?.invoke(size)
+            onDrawWithContent {
+                val part = if (size.isEmpty()) null else region?.invoke(size)
                 val frame = part?.bounds ?: Rect(Offset.Zero, size)
-                if (frame.isEmpty) return@onDrawBehind
+                if (size.isEmpty() || frame.isEmpty) {
+                    drawContent()
+                    return@onDrawWithContent
+                }
                 val r =
                     if (part == null) min(radius, size.minDimension * .5f)
                     else min(frame.width, frame.height) * .5f
@@ -219,14 +229,17 @@ internal fun Modifier.glass(
                             corner,
                             style = Stroke(1.35.dp.toPx()),
                         )
+                    drawContent()
                 } else {
-                    val lift = if (moving) pressure.value.coerceIn(0f, 1f) else 0f
-                    val focus = if (interactive && lift > 0f) glint.focus else frame.center
+                    // A finger lights the glass under it. A lifted knob or lens does not glow.
+                    val lift =
+                        if (moving && interactive) pressure.value.coerceIn(0f, 1f) else 0f
+                    val focus = if (lift > 0f) glint.focus else frame.center
                     val haze = if (sample) look.diffusion else .56f + look.diffusion * .44f
                     val lens =
                         Lens(
                             frame,
-                            r,
+                            if (part == null) curve else r,
                             density,
                             if (localTexture) Offset.Zero else origin,
                             if (localTexture)
@@ -242,8 +255,12 @@ internal fun Modifier.glass(
                             part?.trail ?: 0f,
                             part?.rail,
                             wash.toArgb(),
+                            sample,
+                            if (part == null) edge else null,
                         )
-                    drawIntoCanvas { painter.draw(it.nativeCanvas, lens) }
+                    drawIntoCanvas { painter.under(it.nativeCanvas, lens) }
+                    drawContent()
+                    drawIntoCanvas { painter.over(it.nativeCanvas, lens) }
                 }
             }
         }

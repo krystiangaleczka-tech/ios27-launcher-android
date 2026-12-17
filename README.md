@@ -38,14 +38,15 @@ W **Ustawienia Luma → Odzyskiwanie i dostęp** dotknij **Poprzedni zapis**, po
 - Nad aparatem i ustawieniami systemowymi otwieranymi z narzędzi Lumy nakładka ustępuje do powrotu. Podczas blokady Luma usuwa z pamięci dane alertów i sesji. Obsługa PIN-u i biometrii należy do Androida.
 - W rozwiniętym suwaku widać, kiedy jasnością zarządza telefon. Po ręcznej zmianie procent dotyczy tylko okna Lumy. **Jasność telefonu** przywraca tryb systemowy, także automatyczny. Przy zmianie urządzeń audio Luma ponownie sprawdza dostępny zakres głośności. Etykieta Bluetooth informuje o dostępności urządzenia.
 
-## Kontrolki szkła po 0.4.1
+## Szkło i kontrolki po 0.4.1
 
-Przełącznik, suwak i wybór segmentu zachowują się jak w LiquidGlassKit. Numer wersji pozostaje 0.4.1 (5).
+Przełącznik, suwak i wybór segmentu zachowują się jak w LiquidGlassKit, a szkło rysuje metoda z gałęzi Codexa. Numer wersji pozostaje 0.4.1 (5).
 
 - **Przełącznik** ma tor 63 × 28 dp i białą gałkę 37 × 24 dp. Pod palcem gałka rośnie do 58 × 38 dp i staje się przezroczysta, więc widać przez nią tor. Dotknięcie przełącza. Przeciągnięcie przełącza po dojściu do drugiego końca albo, jeśli palec tam nie dotarł, po jego puszczeniu. Za końcem toru gałka stawia sprężysty opór.
 - **Suwak** ma tor 6 dp i taką samą gałkę. Za krańcem zakresu tor wydłuża się i zwęża za palcem. Telefon daje lekki sygnał na początku i mocniejszy na końcu zakresu.
 - **Wybór segmentu**, np. Jasny, Ciemny i Auto, spoczywa jako biała pigułka. Przeciągnięta unosi się jako przezroczysta soczewka, rozciąga zgodnie z ruchem i łączy z poprzednim położeniem jak kropla.
 - Dwie soczewki przy zbliżeniu łączą się jedną gładką powierzchnią, bez szwu na styku.
+- Szkło rysuje metoda z gałęzi `codex/liquid-glass`. Środek wypełnia rozmyta tapeta, a siatka wzdłuż obrysu ugina ją przy brzegu i rozdziela barwy. Światło krawędzi leży nad treścią. Ten sam kod działa od Androida 12. Szkło na panelach, np. kafelki narzędzi, nie pobiera już tapety, więc jest ciemniejsze i bardziej jednolite.
 
 Przy opcjach **Ogranicz ruch**, **Proste szkło** i **Ogranicz przezroczystość** gałki pozostają białe i nie rosną, a wybór segmentu nie unosi się.
 
@@ -71,7 +72,7 @@ Otwórz **Ustawienia Luma → Wygląd i szkło**. Przeciągnij soczewkę po lini
 
 Przytrzymaj „Szukaj” i przesuń palec. Refleks podąża za gestem, a powierzchnia odkształca się w kierunku ruchu. Przeciągnij przełącznik lub wybór motywu w poziomie. Zachowanie kontrolek opisuje sekcja powyżej. Na pulpicie efekt obejmuje też dock, foldery i opcjonalny styl ikon **Szklane**. Zwykłe kolorowe ikony pozostają domyślne.
 
-Luma rysuje materiał własnym kodem na podstawie własnej tapety i elementów sterujących. Android 13 lub nowszy z akceleracją używa AGSL. Android 12 i zrzuty programowe mają wariant obliczany na mniejszej próbce, więc drobne refleksy mogą się różnić. Efekt pozostaje wewnątrz launchera. [Jak działa szkło i jak je sprawdzić](qa/SZKLO.md).
+Luma rysuje materiał własnym kodem na podstawie własnej tapety i elementów sterujących. Po 0.4.1 używa metody z gałęzi `codex/liquid-glass`: rozmyty środek i siatka wzdłuż obrysu, która ugina tapetę przy brzegu. Ten sam kod działa od Androida 12, także na zrzutach z testów. Efekt pozostaje wewnątrz launchera. [Jak działa szkło i jak je sprawdzić](qa/SZKLO.md).
 
 ## Co wypróbować w wersji 0.4.0
 

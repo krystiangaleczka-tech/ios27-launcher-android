@@ -6,6 +6,7 @@ import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.unit.IntSize
 import androidx.core.graphics.createBitmap
 import androidx.core.graphics.get
+import kotlin.math.abs
 import org.junit.Assert.*
 import org.junit.Test
 import org.junit.runner.RunWith
@@ -31,12 +32,18 @@ class GlassOpticsTest {
         return Backdrop(bitmap, createBitmap(10, 6).apply { eraseColor(Color.GRAY) }, "grid")
     }
 
-    private fun render(painter: GlassPainter, frame: Lens = lens) =
+    private fun render(painter: MeshGlass, frame: Lens = lens) =
         createBitmap(size.width, size.height).also { painter.draw(Canvas(it), frame) }
+
+    private fun near(a: Int, b: Int, tolerance: Int) =
+        abs(Color.red(a) - Color.red(b)) <= tolerance &&
+            abs(Color.green(a) - Color.green(b)) <= tolerance &&
+            abs(Color.blue(a) - Color.blue(b)) <= tolerance &&
+            abs(Color.alpha(a) - Color.alpha(b)) <= tolerance
 
     @Test
     fun softwareCanvasOnNewAndroidKeepsContentInsideTheShape() {
-        val painter = SurfacePainter(grid())
+        val painter = MeshGlass(grid())
 
         val result = render(painter)
         assertEquals(0, Color.alpha(result[13, 13]))
@@ -45,8 +52,8 @@ class GlassOpticsTest {
     }
 
     @Test
-    fun androidShaderCompilesAndRecordsWithAllInputs() {
-        val painter = OpticalShader(grid())
+    fun hardwareCanvasRecordsTheMeshWithAllInputs() {
+        val painter = MeshGlass(grid())
         val node = RenderNode("glass")
         node.setPosition(0, 0, size.width, size.height)
         val canvas = node.beginRecording()
@@ -70,7 +77,7 @@ class GlassOpticsTest {
     @Test
     @Config(sdk = [31])
     fun android12RefractsTheGridAndKeepsTheCentreSharp() {
-        val painter = SurfacePainter(grid())
+        val painter = MeshGlass(grid())
         val curved = render(painter)
         val flat = render(painter, lens.copy(bend = 0f))
         val strip = (24..90).sumOf { y -> (14..25).count { x -> curved[x, y] != flat[x, y] } }
@@ -80,7 +87,7 @@ class GlassOpticsTest {
 
     @Test
     fun prismIsConfinedToTheEdgeAndCanBeDisabled() {
-        val painter = RasterGlass(grid())
+        val painter = MeshGlass(grid())
         val noColor = render(painter, lens.copy(prism = 0f))
         val color = render(painter)
         val count = (25..90).sumOf { y -> (13..26).count { x -> color[x, y] != noColor[x, y] } }
@@ -92,7 +99,7 @@ class GlassOpticsTest {
 
     @Test
     fun progressiveFrostAndTintReduceGridContrastIndependently() {
-        val painter = RasterGlass(grid())
+        val painter = MeshGlass(grid())
         fun contrast(frame: Lens): Int {
             val result = render(painter, frame)
             val row = (92..150).map { Color.red(result[it, 55]) }
@@ -107,7 +114,7 @@ class GlassOpticsTest {
 
     @Test
     fun mergedLensesSeparateAndReturnToRestWithoutStalePixels() {
-        val painter = RasterGlass(grid())
+        val painter = MeshGlass(grid())
         val circle = lens.copy(bounds = Rect(54f, 24f, 120f, 90f), radius = 33f)
         val before = render(painter, circle)
         val joined = render(painter, circle.copy(trail = 68f, lift = 1f))
@@ -121,29 +128,36 @@ class GlassOpticsTest {
     @Test
     fun aStretchedPillKeepsOneEvenRimWhileItsStraightRunsOverlap() {
         val texture = createBitmap(244, 114).apply { eraseColor(Color.GRAY) }
-        val painter = RasterGlass(Backdrop(texture, texture, "plain"))
+        val painter = MeshGlass(Backdrop(texture, texture, "plain"))
         val pill = lens.copy(bounds = Rect(20f, 40f, 140f, 80f), radius = 20f, trail = 40f)
         assertEquals(0f, pill.spacing)
         val result = render(painter, pill)
-        // The former cubic join deepened the overlap, so its rim differed from both ends.
-        for (y in 40..45) for (x in 44..156) assertEquals("x=$x y=$y", result[44, y], result[x, y])
+        val single =
+            render(
+                MeshGlass(Backdrop(texture, texture, "plain")),
+                lens.copy(bounds = Rect(20f, 40f, 180f, 80f), radius = 20f),
+            )
+        // The former cubic join deepened the overlap. Now the rim matches one longer pill.
+        for (y in 40..45)
+            for (x in 44..156) assertTrue("x=$x y=$y", near(single[x, y], result[x, y], 2))
     }
 
     @Test
     fun aDetachedTrailingDropRefractsLikeTheSameLensAtRest() {
-        val painter = RasterGlass(grid())
+        val painter = MeshGlass(grid())
         val drop = lens.copy(bounds = Rect(20f, 37f, 60f, 77f), radius = 20f, bend = .9f)
         val apart = render(painter, drop.copy(trail = 120f))
         val alone =
-            render(RasterGlass(grid()), drop.copy(bounds = Rect(140f, 37f, 180f, 77f)))
+            render(MeshGlass(grid()), drop.copy(bounds = Rect(140f, 37f, 180f, 77f)))
+        // The mesh samples the two outlines at different points, so allow small steps.
         var differences = 0
-        for (y in 37 until 77) for (x in 140 until 180) if (apart[x, y] != alone[x, y]) differences++
-        assertTrue("differences $differences", differences < 8)
+        for (y in 37 until 77) for (x in 140 until 180) if (!near(apart[x, y], alone[x, y], 24)) differences++
+        assertTrue("differences $differences", differences < 32)
     }
 
     @Test
     fun touchingDropsShareOneSmoothBridge() {
-        val painter = RasterGlass(grid())
+        val painter = MeshGlass(grid())
         val circle = lens.copy(bounds = Rect(20f, 37f, 60f, 77f), radius = 20f)
         assertTrue(circle.copy(trail = 42f).spacing > 9f)
         val joined = render(painter, circle.copy(trail = 42f))
@@ -156,7 +170,7 @@ class GlassOpticsTest {
 
     @Test
     fun aClearKnobShowsItsTrackAboveThePanelPigmentAndUnderItsOwnTint() {
-        val painter = RasterGlass(grid())
+        val painter = MeshGlass(grid())
         val track = Rail(Rect(0f, 50f, 244f, 64f), Color.GREEN, Color.RED, 122f)
         // Full panel pigment: the wallpaper is gone, the track is not.
         val knob = render(painter, lens.copy(opacity = 1f, dark = true, rail = track))
@@ -174,7 +188,7 @@ class GlassOpticsTest {
 
     @Test
     fun lightingAndPositionAreLocalToEachSurface() {
-        val painter = SurfacePainter(grid())
+        val painter = MeshGlass(grid())
         val left = render(painter, lens.copy(lift = 1f, focus = Offset(28f, 54f)))
         val right = render(painter, lens.copy(lift = 1f, focus = Offset(202f, 54f)))
         assertFalse(left.sameAs(right))
@@ -187,21 +201,56 @@ class GlassOpticsTest {
     }
 
     @Test
-    fun brightAndDarkSourcesRetainEdgeReflectionsAtAllOpacityStops() {
+    fun brightAndDarkSourcesKeepEdgeLightWhereThereIsContrast() {
         for (source in listOf(Color.WHITE, Color.BLACK)) {
             val texture = createBitmap(240, 110).apply { eraseColor(source) }
-            val painter = SurfacePainter(Backdrop(texture, texture, "plain"))
+            val painter = MeshGlass(Backdrop(texture, texture, "plain"))
             val values =
                 listOf(0f, .5f, 1f).map { v ->
                     val result =
                         render(painter, lens.copy(opacity = v, dark = source == Color.WHITE))
                     assertEquals(255, Color.alpha(result[120, 57]))
-                    assertNotEquals(result[120, 57], result[120, 15])
+                    // The rim only adds light, so it shows wherever the glass is not white already.
+                    if (Color.green(result[120, 57]) < 240)
+                        assertNotEquals(result[120, 57], result[120, 15])
                     Color.green(result[120, 57])
                 }
             if (source == Color.WHITE) assertTrue(values[0] > values[1] && values[1] > values[2])
             else assertTrue(values[0] < values[1] && values[1] < values[2])
         }
+    }
+
+    @Test
+    fun theRimFollowsAnOutlineMadeOfCurves() {
+        val painter = MeshGlass(grid())
+        // A circle drawn with cubic curves, as the icon outline is.
+        val curves = Path().apply {
+            val c = .5523f * 45f
+            moveTo(122f, 12f)
+            cubicTo(122f + c, 12f, 167f, 57f - c, 167f, 57f)
+            cubicTo(167f, 57f + c, 122f + c, 102f, 122f, 102f)
+            cubicTo(122f - c, 102f, 77f, 57f + c, 77f, 57f)
+            cubicTo(77f, 57f - c, 122f - c, 12f, 122f, 12f)
+            close()
+        }
+        val round = lens.copy(bounds = Rect(77f, 12f, 167f, 102f), radius = 18f, outline = curves)
+        val curved = render(painter, round)
+        val flat = render(MeshGlass(grid()), round.copy(bend = 0f))
+        assertEquals(0, Color.alpha(curved[80, 15]))
+        assertEquals(255, Color.alpha(curved[122, 57]))
+        val rim = (40..74).sumOf { y -> (78..92).count { x -> curved[x, y] != flat[x, y] } }
+        assertTrue("rim $rim", rim > 60)
+        assertEquals(flat[122, 57], curved[122, 57])
+    }
+
+    @Test
+    fun glassOnAPanelShowsNoWallpaperOnlyItsPigmentAndLight() {
+        val painter = MeshGlass(grid())
+        val result = render(painter, lens.copy(opacity = .5f, dark = true, sample = false))
+        // Half pigment, no wallpaper: the middle stays translucent and even across the grid.
+        assertTrue(Color.alpha(result[114, 56]) in 120..200)
+        assertTrue(near(result[114, 56], result[111, 56], 3))
+        assertNotEquals(result[120, 57], result[120, 13])
     }
 
     @Test

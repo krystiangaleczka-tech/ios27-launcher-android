@@ -38,6 +38,17 @@ W **Ustawienia Luma → Odzyskiwanie i dostęp** dotknij **Poprzedni zapis**, po
 - Nad aparatem i ustawieniami systemowymi otwieranymi z narzędzi Lumy nakładka ustępuje do powrotu. Podczas blokady Luma usuwa z pamięci dane alertów i sesji. Obsługa PIN-u i biometrii należy do Androida.
 - W rozwiniętym suwaku widać, kiedy jasnością zarządza telefon. Po ręcznej zmianie procent dotyczy tylko okna Lumy. **Jasność telefonu** przywraca tryb systemowy, także automatyczny. Przy zmianie urządzeń audio Luma ponownie sprawdza dostępny zakres głośności. Etykieta Bluetooth informuje o dostępności urządzenia.
 
+## Kontrolki szkła po 0.4.1
+
+Przełącznik, suwak i wybór segmentu zachowują się jak w LiquidGlassKit. Numer wersji pozostaje 0.4.1 (5).
+
+- **Przełącznik** ma tor 63 × 28 dp i białą gałkę 37 × 24 dp. Pod palcem gałka rośnie do 58 × 38 dp i staje się przezroczysta, więc widać przez nią tor. Dotknięcie przełącza. Przeciągnięcie przełącza po dojściu do drugiego końca albo, jeśli palec tam nie dotarł, po jego puszczeniu. Za końcem toru gałka stawia sprężysty opór.
+- **Suwak** ma tor 6 dp i taką samą gałkę. Za krańcem zakresu tor wydłuża się i zwęża za palcem. Telefon daje lekki sygnał na początku i mocniejszy na końcu zakresu.
+- **Wybór segmentu**, np. Jasny, Ciemny i Auto, spoczywa jako biała pigułka. Przeciągnięta unosi się jako przezroczysta soczewka, rozciąga zgodnie z ruchem i łączy z poprzednim położeniem jak kropla.
+- Dwie soczewki przy zbliżeniu łączą się jedną gładką powierzchnią, bez szwu na styku.
+
+Przy opcjach **Ogranicz ruch**, **Proste szkło** i **Ogranicz przezroczystość** gałki pozostają białe i nie rosną, a wybór segmentu nie unosi się.
+
 ## Szkło w wersji 0.4.0
 
 Otwórz **Ustawienia Luma → Wygląd i szkło**. Przeciągnij soczewkę po liniach. Dotknij wzoru, by przełączyć się między tapetą i szachownicą. Po puszczeniu soczewka wróci do środka. Ustawienia są osobne dla każdego profilu. Haczyk zapisuje, krzyżyk anuluje. Przycisk **Przywróć ustawienia szkła** przywraca cztery suwaki do wartości początkowych.
@@ -58,7 +69,7 @@ Otwórz **Ustawienia Luma → Wygląd i szkło**. Przeciągnij soczewkę po lini
 | Ogranicz ruch | Wyłącza sprężynowanie i refleks pod palcem. Nadal możesz przesuwać kontrolki. |
 | Ogranicz przezroczystość | Jednolite tło ma pierwszeństwo przed pozostałymi opcjami szkła. |
 
-Przytrzymaj „Szukaj” i przesuń palec. Refleks podąża za gestem, a powierzchnia odkształca się w kierunku ruchu. Przeciągnij przełącznik lub wybór motywu w poziomie. Uchwyt suwaka unosi się pod palcem i wraca na miejsce przy końcu zakresu. Na pulpicie efekt obejmuje też dock, foldery i opcjonalny styl ikon **Szklane**. Zwykłe kolorowe ikony pozostają domyślne.
+Przytrzymaj „Szukaj” i przesuń palec. Refleks podąża za gestem, a powierzchnia odkształca się w kierunku ruchu. Przeciągnij przełącznik lub wybór motywu w poziomie. Zachowanie kontrolek opisuje sekcja powyżej. Na pulpicie efekt obejmuje też dock, foldery i opcjonalny styl ikon **Szklane**. Zwykłe kolorowe ikony pozostają domyślne.
 
 Luma rysuje materiał własnym kodem na podstawie własnej tapety i elementów sterujących. Android 13 lub nowszy z akceleracją używa AGSL. Android 12 i zrzuty programowe mają wariant obliczany na mniejszej próbce, więc drobne refleksy mogą się różnić. Efekt pozostaje wewnątrz launchera. [Jak działa szkło i jak je sprawdzić](qa/SZKLO.md).
 

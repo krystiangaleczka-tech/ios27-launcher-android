@@ -21,7 +21,7 @@ To własna implementacja na Androida. Żaden z trzech projektów nie jest zależ
 
 ## Próby
 
-[GlassOpticsTest.kt](../app/src/test/java/pl/hibanax/luma/GlassOpticsTest.kt) kompiluje shader i rejestruje polecenia z teksturami na RenderNode w Robolectric. Testy pikseli wariantu programowego obejmują Androida 12 i 17. Zrzuty z testów Compose powstają na płótnie programowym. To oddzielne próby od sprawdzenia wyglądu na prawdziwym GPU.
+[GlassOpticsTest.kt](../app/src/test/java/pl/hibanax/luma/GlassOpticsTest.kt) kompiluje shader i rejestruje polecenia z teksturami na RenderNode w Robolectric. Testy pikseli wariantu programowego obejmują Androida 12 i 17. Zrzuty z testów Compose powstają na płótnie programowym. To oddzielne próby od sprawdzenia wyglądu na prawdziwym GPU. [GlassControlsTest.kt](../app/src/test/java/pl/hibanax/luma/GlassControlsTest.kt) sprawdza dwa przeciągnięcia przełącznika. Krótki ruch, który nie dociera do drugiego końca, przełącza po puszczeniu palca. Ruch do końca i z powrotem zostawia poprzedni stan.
 
 Opcjonalny [skrypt kontrolny](glass.py) wczytuje tekst shadera bezpośrednio z pliku Kotlin i uruchamia go w Skia na komputerze. Wymaga Pythona 3.12, NumPy i skia-python 144.1. Zapis filmu dodatkowo wymaga FFmpeg z libx264. Narzędzia te nie wchodzą do APK.
 

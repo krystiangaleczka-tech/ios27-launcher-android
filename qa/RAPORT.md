@@ -8,6 +8,16 @@ Wersja testowa obejmuje **33 z 42 zadań** po lokalnych próbach T24 i T27. Dla 
 - **62 zrzutów interfejsu** w testach z danymi demonstracyjnymi. Zestaw obejmuje 32 kombinacje wyglądu ikon. Zmienna godzina i bateria mogą różnić się między uruchomieniami.
 - **APK na Androida 12+** ma podpis v2, wyrównanie do stron 16 KB i certyfikat zgodny z wydaniami 0.1.0–0.4.0 z tego środowiska. Lint w trybie offline zakończył się bez uwag. Instalacja aktualizacji na telefonie wymaga osobnego sprawdzenia.
 
+## Szkło po 0.4.1
+
+Dwie zmiany bez nowego numeru wersji. Łączenie soczewek używa wielomianowej gładkiej sumy z LiquidGlassKit. Przełącznik, suwak i wybór segmentu mają wymiary, sprężyny i sygnały dotykowe z tego projektu. [Opis w README](../README.md#kontrolki-szkła-po-041) · [Jak działa szkło](SZKLO.md)
+
+- **119 testów zaliczonych** w pełnym przebiegu `testDebugUnitTest`, bez błędów i pominięć. Doszło sześć testów: trzy dla łączenia soczewek, jeden dla przezroczystej gałki nad panelem i dwa dla przeciągania przełącznika.
+- **Odświeżono zrzuty** `glass`, `glass-grid`, `glass-simple` i `gestures`. Pozostałe zrzuty w `qa/screens` różniły się najwyżej zegarem, datą, minutnikiem lub pojedynczą linią pikseli, więc zostały bez zmian.
+- **Symulacja Skia** w [glass.py](glass.py) pokazuje 28 084 piksele zmienione przez rozszczepienie przy krawędziach i 0 w środkach.
+- Lint z dostępem do sieci zgłosił tylko 6 ostrzeżeń o nowszych wersjach zależności i Gradle. Podpisany APK 0.4.1 (5) nie zawiera tych zmian.
+- Na telefonie trzeba jeszcze sprawdzić wygląd gałek i soczewki na GPU, siłę sygnałów dotykowych i płynność sprężyn.
+
 ## Zmiany w 0.4.1
 
 | Zadanie | Wynik lokalny | Co wymaga urządzenia |

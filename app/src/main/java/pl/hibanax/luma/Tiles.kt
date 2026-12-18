@@ -2,6 +2,7 @@ package pl.hibanax.luma
 
 import android.content.Intent
 import android.provider.AlarmClock
+import androidx.compose.animation.*
 import androidx.compose.animation.core.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.*
@@ -268,6 +269,10 @@ fun HomeActivity.TileView(tile: Tile, icon: Dp, maxWidth: Dp, maxHeight: Dp) {
                     dy += y
                 }
             }
+    // Editing: the icon itself opens its options; a tap beside it, on the wallpaper, ends editing.
+    val leave =
+        if (!editing) events
+        else Modifier.pointerInput(Unit) { detectTapGestures { editing = false } }
     Box(
         Modifier.fillMaxSize()
             .onGloballyPositioned {
@@ -276,7 +281,7 @@ fun HomeActivity.TileView(tile: Tile, icon: Dp, maxWidth: Dp, maxHeight: Dp) {
             }
             .then(stack)
             .then(hold)
-            .then(events),
+            .then(leave),
         // R01: a labelled icon or widget starts at the top of its cell, the spare
         // height of the row stays under the label.
         contentAlignment = if (show) Alignment.TopCenter else Alignment.Center,
@@ -285,7 +290,10 @@ fun HomeActivity.TileView(tile: Tile, icon: Dp, maxWidth: Dp, maxHeight: Dp) {
             Modifier.graphicsLayer { rotationZ = tilt },
             horizontalAlignment = Alignment.CenterHorizontally,
         ) {
-            if (card == null) Box(Modifier.testTag("icon-" + tile.id)) { TileArt(tile, icon) }
+            // Editing: only the picture itself takes taps, not the width of a long label.
+            val own = if (editing) events else Modifier
+            if (card == null)
+                Box(Modifier.testTag("icon-" + tile.id).then(own)) { TileArt(tile, icon) }
             else {
                 val height =
                     if (tile.w == tile.h) itemSize else maxHeight - (if (show) 22.dp else 5.dp)
@@ -293,6 +301,7 @@ fun HomeActivity.TileView(tile: Tile, icon: Dp, maxWidth: Dp, maxHeight: Dp) {
                 Box(
                     Modifier.size(width.coerceAtLeast(1.dp), height.coerceAtLeast(1.dp))
                         .clip(RoundedCornerShape(minOf(27.dp, itemSize * .2f)))
+                        .then(own)
                 ) {
                     WidgetContent(tile, provider)
                     if (tile.cards.size > 1)
@@ -324,10 +333,14 @@ fun HomeActivity.TileView(tile: Tile, icon: Dp, maxWidth: Dp, maxHeight: Dp) {
                     overflow = TextOverflow.Ellipsis,
                 )
         }
-        if (editing) {
+        AnimatedVisibility(
+            editing,
+            Modifier.align(Alignment.TopStart),
+            enter = fadeIn(tween(200)) + scaleIn(tween(240), initialScale = .4f),
+            exit = fadeOut(tween(180)) + scaleOut(tween(200), targetScale = .4f),
+        ) {
             Box(
-                Modifier.align(Alignment.TopStart)
-                    .size(43.dp)
+                Modifier.size(43.dp)
                     .clickable { open(Screen.Remove, tile.id) }
                     .padding(start = 4.dp, top = 1.dp)
             ) {

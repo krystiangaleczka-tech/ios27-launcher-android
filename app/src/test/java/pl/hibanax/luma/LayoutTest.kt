@@ -52,6 +52,13 @@ class LayoutTest {
         assertEquals(moving.apps, u.tiles.single { it.page == DOCK && it.slot == 0 }.apps)
         assertEquals(d0.apps, u.tiles.single { it.page == DOCK && it.slot == 1 }.apps)
         assertSame(start, start.place(moving.id, DOCK, 0))
+        // Later on its own page: the icons between move back towards the place it left.
+        val first = start.tiles.single { it.page == "one" && it.slot == 9 }
+        val between = (10..12).map { app(start, it) }
+        val v = start.place(first.id, "one", 12).verified()
+        assertEquals(first.apps.single(), app(v, 12))
+        assertEquals(between, (9..11).map { app(v, it) })
+        assertEquals(app(start, 13), app(v, 13))
         // Its own cell changes nothing that matters.
         assertEquals(start.tiles.toSet(), start.place(moving.id, "one", 20).tiles.toSet())
     }

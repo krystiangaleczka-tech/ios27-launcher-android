@@ -353,7 +353,8 @@ data class Layout(
 
     /**
      * Moves [id] to [slot] on [page], as on iOS: when an icon is in the way, it and the icons
-     * after it shift one cell on in reading order (past widgets) up to the first gap. On a full
+     * after it shift one cell on in reading order (past widgets) up to the first gap, or back
+     * towards the place [id] left when that is earlier on the same page. On a full
      * page the last one goes to the next page with room, or to a new page. Larger tiles only
      * move to a free place or swap with a tile of their size.
      */
@@ -367,7 +368,9 @@ data class Layout(
         var result = remove(src)
         if (result.tiles.none { it.overlaps(dest) && small(it) }) return this
         var carry = src
-        for (cell in slot until if (page == DOCK) 4 else 24) {
+        // On its own page the icons move towards the place it left, as in a list.
+        val back = src.page == page && src.slot < slot
+        for (cell in if (back) slot downTo 0 else slot until if (page == DOCK) 4 else 24) {
             val spot = carry.copy(page = page, slot = cell)
             val there = result.tiles.filter { it.overlaps(spot) }
             when {
@@ -380,7 +383,7 @@ data class Layout(
                 }
             }
         }
-        if (page == DOCK) return this
+        if (back || page == DOCK) return this
         val after = result.visible.dropWhile { it != page }.drop(1)
         val room = after.firstNotNullOfOrNull { result.firstFree(carry, it) }
         if (room != null) return result.copy(tiles = result.tiles + room)

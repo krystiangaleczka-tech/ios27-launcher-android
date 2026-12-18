@@ -460,6 +460,9 @@ private data class Moving(val tile: Tile, val point: Offset, val start: Int, val
 /** A cell under the finger; [center] when over the middle of it (a folder, not a shift). */
 private data class Target(val page: String, val slot: Int, val center: Boolean = false)
 
+/** Where a held icon stands among the others, and the icon it would make a folder with. */
+private data class Intent(val room: Layout, val join: String? = null)
+
 @Composable
 private fun HomeActivity.Desktop() {
     val pages = state.visible
@@ -476,10 +479,17 @@ private fun HomeActivity.DesktopPages(pages: List<String>) {
     var move by remember { mutableStateOf<Moving?>(null) }
     var grid by remember { mutableStateOf(Rect.Zero) }
     var dock by remember { mutableStateOf(Rect.Zero) }
+    // While an icon is held: the arrangement it made room in, kept until the finger rests on
+    // another cell (so the icons never flick back while it moves within one), and the icon it
+    // would make or fill a folder with.
+    var shown by remember { mutableStateOf<Layout?>(null) }
+    var join by remember { mutableStateOf<String?>(null) }
     val page = pages.getOrNull(pager.currentPage - 1)
     val stop = {
         val old = move
         move = null
+        shown = null
+        join = null
         if (old != null) scope.launch { pager.scrollToPage(old.start) }
     }
     BackHandler(enabled = layer == null) {
@@ -541,16 +551,56 @@ private fun HomeActivity.DesktopPages(pages: List<String>) {
         if (x < anchor % 4 || y < anchor / 4) return null
         return Target(if (bar) DOCK else pages[pager.currentPage - 1], y * 4 + x - anchor, center)
     }
+    fun small(t: Tile) = t.w == 1 && t.h == 1 && t.apps.isNotEmpty()
+    // Read against what is on screen: over the middle of an icon an app joins it in a folder,
+    // elsewhere on an icon the icons make room, over its own place or a widget nothing changes.
+    fun intent(d: Moving): Intent? {
+        if (!small(d.tile)) return null
+        val base = shown ?: state
+        val t = hit(d.point) ?: return Intent(base)
+        val there =
+            base.tiles.find {
+                it.page == t.page &&
+                    t.slot % 4 in it.column until it.column + it.w &&
+                    t.slot / 4 in it.row until it.row + it.h
+            }
+        fun room(): Intent {
+            val r = state.place(d.tile.id, t.page, t.slot)
+            return Intent(if (r === state) base else r)
+        }
+        return when {
+            there == null -> room()
+            there.id == d.tile.id || !small(there) -> Intent(base)
+            t.center && t.page != DOCK && d.tile.isApp -> Intent(base, there.id)
+            else -> room()
+        }
+    }
+    // The icons move once the finger rests a moment, as on iOS, not while it passes over them.
+    LaunchedEffect(drag != null) {
+        if (move == null) return@LaunchedEffect
+        snapshotFlow { move?.let { intent(it) } }
+            .distinctUntilChanged()
+            .collectLatest { i ->
+                if (i == null || i.room == (shown ?: state) && i.join == join) return@collectLatest
+                delay(if (i.join != null) 260 else 180)
+                shown = i.room.takeIf { it != state }
+                join = i.join
+            }
+    }
     fun finish() {
         val old = move ?: return
-        val to = hit(old.point)
-        // Over the middle of an icon: a folder. Elsewhere: the icons make room.
+        // Released: where the finger is now, whether or not the icons had moved yet.
         val result =
-            when {
-                to == null -> state
-                to.center -> state.drop(old.tile.id, to.page, to.slot)
-                else -> state.place(old.tile.id, to.page, to.slot)
+            if (!small(old.tile))
+                hit(old.point)?.let { state.drop(old.tile.id, it.page, it.slot) }
+                    ?: state
+            else {
+                val i = intent(old) ?: Intent(shown ?: state)
+                val with = i.join?.let { id -> i.room.tiles.find { it.id == id } }
+                if (with != null) i.room.drop(old.tile.id, with.page, with.slot) else i.room
             }
+        shown = null
+        join = null
         if (result == state) stop()
         else {
             move = null
@@ -691,14 +741,14 @@ private fun HomeActivity.DesktopPages(pages: List<String>) {
             val icon = m.icon
             val fullHeight = maxHeight
             val gs = if (m.landscape) m.gridWidth else minOf(w * .927f, maxWidth)
-            val target = drag?.let { hit(it.point) }
-            // While an icon is held between others, they already stand where the drop puts them.
-            val preview =
-                remember(drag?.tile?.id, target, state) {
-                    if (drag == null || target == null || target.center) null
-                    else state.place(drag.tile.id, target.page, target.slot).takeIf { it != state }
-                }
-            val items = (preview ?: state).tiles
+            // A held widget shows the cell it would go to; a held icon moves the others instead.
+            val target = drag?.takeIf { !small(it.tile) }?.let { hit(it.point) }
+            val items = (shown ?: state).tiles
+            val joining = join?.let { id -> items.find { it.id == id } }
+            fun held(t: Tile?) =
+                if (drag == null || t == null || drag.tile.id != t.id) 1f
+                else if (small(drag.tile)) 0f
+                else .2f
             // Editing: the grid shrinks from its bottom edge so the Edit and Done buttons above
             // never cover the first row of icons or widgets.
             val clear = safeTop + 52.dp + 6.dp
@@ -792,8 +842,11 @@ private fun HomeActivity.DesktopPages(pages: List<String>) {
                                 fun at(column: Int, row: Int) =
                                     if (fold) DpOffset(cw * (column + 4 * (row / 3)), ch * (row % 3))
                                     else DpOffset(cw * column, ch * row)
-                                if (target?.page == key && preview == null) {
-                                    val o = at(target.slot % 4, target.slot / 4)
+                                val mark =
+                                    target?.takeIf { it.page == key }?.slot
+                                        ?: joining?.takeIf { it.page == key }?.slot
+                                if (mark != null) {
+                                    val o = at(mark % 4, mark / 4)
                                     Box(
                                         Modifier.offset(o.x, o.y)
                                             .size(cw, ch)
@@ -809,10 +862,21 @@ private fun HomeActivity.DesktopPages(pages: List<String>) {
                                             // Icons glide to the places a held icon makes.
                                             val ox by animateDpAsState(o.x, spring(.82f, 520f), label = "x")
                                             val oy by animateDpAsState(o.y, spring(.82f, 520f), label = "y")
+                                            // The icon a held app would join grows a little.
+                                            val grow by
+                                                animateFloatAsState(
+                                                    if (join == tile.id) 1.1f else 1f,
+                                                    spring(.7f, 600f),
+                                                    label = "Folder",
+                                                )
                                             Box(
                                                 Modifier.offset { IntOffset(ox.roundToPx(), oy.roundToPx()) }
                                                     .size(cw * tile.w, ch * tile.h)
-                                                    .alpha(if (drag?.tile?.id == tile.id) .2f else 1f)
+                                                    .graphicsLayer {
+                                                        scaleX = grow
+                                                        scaleY = grow
+                                                    }
+                                                    .alpha(held(tile))
                                             ) {
                                                 TileView(
                                                     tile,
@@ -936,7 +1000,7 @@ private fun HomeActivity.DesktopPages(pages: List<String>) {
                             Box(
                                 Modifier.weight(1f)
                                     .fillMaxHeight()
-                                    .alpha(if (drag != null && drag.tile.id == item?.id) .18f else 1f),
+                                    .alpha(held(item)),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 if (target == Target(DOCK, slot))
@@ -956,9 +1020,18 @@ private fun HomeActivity.DesktopPages(pages: List<String>) {
                     }
                 }
             }
-            if (editing || rescue)
-                Header(Modifier.offset(y = safeTop).width(w).height(52.dp), page)
-            else Corners(safeTop, (m.gridTop - safeTop).coerceAtMost(48.dp))
+            // Edit and Done fade in and out with the edit mode.
+            AnimatedVisibility(
+                editing,
+                Modifier.offset(y = safeTop),
+                enter = fadeIn(tween(220)) + scaleIn(tween(260), initialScale = .9f),
+                exit = fadeOut(tween(200)) + scaleOut(tween(220), targetScale = .9f),
+            ) {
+                Header(Modifier.width(w).height(52.dp), page, edit = true)
+            }
+            if (rescue && !editing)
+                Header(Modifier.offset(y = safeTop).width(w).height(52.dp), page, edit = false)
+            if (!editing && !rescue) Corners(safeTop, (m.gridTop - safeTop).coerceAtMost(48.dp))
             if (loading && entries.isEmpty())
                 CircularProgressIndicator(Modifier.align(Alignment.Center), color = White)
         }
@@ -1008,13 +1081,13 @@ private fun HomeActivity.Corners(top: Dp, height: Dp) {
 }
 
 @Composable
-private fun HomeActivity.Header(modifier: Modifier, page: String?) {
+private fun HomeActivity.Header(modifier: Modifier, page: String?, edit: Boolean) {
     Row(
         modifier.padding(horizontal = 10.dp),
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.SpaceBetween,
     ) {
-        if (editing) {
+        if (edit) {
             Pill("Edytuj") { open(Screen.Editor, page ?: TODAY) }
             Round(Icons.Rounded.Check, "Gotowe") {
                 editing = false

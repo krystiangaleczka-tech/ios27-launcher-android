@@ -229,6 +229,57 @@ class HomeTest {
     }
 
     @Test
+    fun iconsThatMadeRoomStayWhileTheFingerMovesAndATapBesideIconsEndsEditing() {
+        preview()
+        val before = home.state
+        val row = before.tiles.filter { it.page == before.current && it.isApp }.sortedBy { it.slot }
+        val (a, b) =
+            row.zipWithNext().first { (x, y) -> y.slot == x.slot + 1 && x.slot / 4 == y.slot / 4 }
+        ui.runOnIdle { home.editing = true }
+        ui.waitForIdle()
+        fun now(t: Tile) =
+            ui.onNodeWithContentDescription(home.entries.getValue(t.apps.single()).name)
+                .fetchSemanticsNode()
+                .boundsInRoot
+                .center
+        val ca = now(a)
+        val cb = now(b)
+        val cell = cb.x - ca.x
+        // Held near the right side of b: b moves back into a's place.
+        val side = cb.copy(x = cb.x + cell * .4f)
+        ui.onRoot().performTouchInput {
+            down(ca)
+            for (step in 1..12) moveTo(ca + (side - ca) * (step / 12f), 16L)
+        }
+        ui.mainClock.advanceTimeBy(500)
+        ui.waitForIdle()
+        assertEquals(ca.x, now(b).x, 2f)
+        // Over the middle of the place b left (now a's), b stays where it went.
+        ui.onRoot().performTouchInput { for (step in 1..6) moveTo(side + (cb - side) * (step / 6f), 16L) }
+        ui.mainClock.advanceTimeBy(500)
+        ui.waitForIdle()
+        assertEquals(ca.x, now(b).x, 2f)
+        ui.onRoot().performTouchInput { up() }
+        ui.waitForIdle()
+        ui.runOnIdle {
+            val s = home.state
+            assertEquals(b.slot, s.tiles.single { it.id == a.id }.slot)
+            assertEquals(a.slot, s.tiles.single { it.id == b.id }.slot)
+            assertTrue(s.tiles.none { it.folder != null })
+            assertTrue(home.editing)
+        }
+        // A tap on the wallpaper between the icons (below the remove badges, beside the
+        // labels) ends editing, without opening anything.
+        ui.onRoot().performTouchInput { click(ca.copy(x = (ca.x + cb.x) / 2, y = ca.y + cell * .35f)) }
+        ui.waitForIdle()
+        ui.runOnIdle {
+            assertFalse(home.editing)
+            assertNull(home.layer)
+        }
+        ui.onNodeWithContentDescription("Gotowe").assertDoesNotExist()
+    }
+
+    @Test
     fun holdAndMoveCarriesIconsIntoAndOutOfFolders() {
         preview()
         val before = home.state

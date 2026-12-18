@@ -97,7 +97,6 @@ fun HomeActivity.Notifications(p: Layer) {
                         open(Screen.Sources)
                     }
                 else Spacer(Modifier.size(48.dp))
-                Round(Icons.Rounded.Close, "Zamknij", ::back)
             }
             Text(
                 now.format(DateTimeFormatter.ofPattern("EEEE, d MMMM", Locale.forLanguageTag("pl")))
@@ -119,8 +118,10 @@ fun HomeActivity.Notifications(p: Layer) {
                 Modifier.weight(1f).fillMaxWidth().padding(top = 10.dp),
                 contentAlignment = Alignment.BottomCenter,
             ) {
+                val scroll = rememberScrollState()
                 Column(
-                    Modifier.fillMaxWidth().verticalScroll(rememberScrollState()),
+                    // Only scroll when the cards overflow, so a swipe up can close the panel.
+                    Modifier.fillMaxWidth().verticalScroll(scroll, enabled = scroll.maxValue > 0),
                     verticalArrangement = Arrangement.spacedBy(8.dp),
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
@@ -215,6 +216,7 @@ fun HomeActivity.Notifications(p: Layer) {
                         save(state.copy(alertStyle = it))
                     }
                 }
+            CloseHandle(::back)
         }
     }
 }

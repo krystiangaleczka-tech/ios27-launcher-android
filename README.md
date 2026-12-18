@@ -16,7 +16,7 @@ Zrzuty pochodzą z testów interfejsu. Telefon pokaże zainstalowane aplikacje i
 - **Wyspa** leży na przedniej kamerze, w wierszu paska stanu. Gdy Android nie poda wycięcia, Luma używa położenia z R01. Pulpit nie ma już dzwonka ani zębatki u góry. Ich miejsce zajmują niewidoczne pola pod paskiem systemu, z nazwami **Powiadomienia** i **Narzędzia** dla TalkBack.
 - **Tapeta Perła** jest domyślna dla nowych układów. Zapisane układy zachowują wybraną wcześniej tapetę.
 - **Font Inter** (OFL 1.1) zastępuje Roboto. Podpisy ikon mają zwykłą grubość i lekki cień. Pastylka **Szukaj** jest jasna i mała. Podczas przesuwania stron pokazuje kropki, a napis wraca płynnie 2 s po zatrzymaniu.
-- **Narzędzia (R23)** nie mają tytułu. U góry są tylko plus i krzyżyk, pod nimi stan baterii i zębatka **Ustawienia Luma**. Tło przepuszcza rozmyty pulpit, włączona latarka ma bursztynowe koło.
+- **Narzędzia (R23)** nie mają tytułu. U góry jest jeden rząd: plus po lewej, a po prawej stan baterii, zębatka **Ustawienia Luma**. Krzyżyka nie ma. Siatka kafelków jest wyśrodkowana, a przełącznik grup leży w prawym marginesie. Tło przepuszcza rozmyty pulpit, włączona latarka ma bursztynowe koło.
 - **Rozwinięta jasność i głośność (R26)** to duży suwak na środku i trzy okrągłe akcje pod nim.
 - **Powiadomienia (R43)** leżą na rozmytym pulpicie. U góry są data i duży zegar, karty z czasem w prawym górnym rogu są na dole. Wybór Liczba, Stosy i Lista jest pod kartami.
 - **Rozwinięta wyspa (R36)** to czarny panel, który zaczyna się na wysokości wyspy. Miejsce kamery zostaje puste. Zwinięcie jest na dole panelu.
@@ -60,7 +60,7 @@ Przed odinstalowaniem lub zmianą klucza podpisującego wykonaj eksport. Android
 |---|---|
 | Dzisiaj i biblioteka | Przesuń w prawo na pierwszej stronie lub w lewo na ostatniej. |
 | Szukanie | Dotknij **Szukaj** albo przesuń w górę na stronie z ikonami. Wpisz np. „lodz”, aby znaleźć „Łódź”. |
-| Powiadomienia i narzędzia | Przeciągnij w dół w dowolnym miejscu pulpitu: lewe 30% szerokości otwiera powiadomienia, reszta narzędzia. Niewidoczne pola w górnych rogach reagują też na dotknięcie i mają nazwy dla TalkBack. |
+| Powiadomienia i narzędzia | Przeciągnij w dół w dowolnym miejscu pulpitu: lewe 30% szerokości otwiera powiadomienia, reszta narzędzia. Oba panele wysuwają się z góry i chowają do góry po przesunięciu w górę, dotknięciu strzałki na dole lub przycisku Wstecz. Niewidoczne pola w górnych rogach reagują też na dotknięcie i mają nazwy dla TalkBack. |
 | Dostosowanie | Przytrzymaj wolne miejsce, wybierz **Edytuj → Dostosuj**. Duże ikony ukrywają podpisy. Kolor i rozmiar można zmienić niezależnie. Zatwierdź haczykiem lub zamknij krzyżykiem. |
 | Szkło i ruch | Otwórz **Ustawienia Luma → Wygląd i szkło**. |
 | Wyspa | **Ustawienia Luma → Wyspa nad aparatem** przesuwa wyspę w pionie i zmienia jej wysokość i szerokość. Podgląd jest na żywo, haczyk zapisuje. |

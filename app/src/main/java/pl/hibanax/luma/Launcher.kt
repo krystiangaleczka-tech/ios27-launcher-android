@@ -110,49 +110,125 @@ fun HomeActivity.Launcher() {
                     ) {
                         Desktop()
                     }
+                    // Notifications and controls slide down from the top and slide back up when
+                    // closed: by a swipe up, the close button or Back.
+                    val sliding = listOf(Screen.Tools, Screen.Alerts)
+                    val last = remember { arrayOfNulls<Layer>(1) }
+                    if (current != null) last[0] = current
+                    val shown = current ?: last[0]
+                    val slides = shown?.screen in sliding && !style.still
                     if (current != null) {
                         // Keep empty space between panel controls from passing taps to the grid.
                         Box(Modifier.fillMaxSize().pointerInput(Unit) { awaitCancellation() })
-                        if (blur && image != null) {
+                        BackHandler { back() }
+                    }
+                    AnimatedVisibility(
+                        blur && image != null,
+                        enter = fadeIn(tween(if (style.still) 0 else 185)),
+                        exit = fadeOut(tween(if (slides) 260 else 0)),
+                    ) {
+                        image?.let {
                             Image(
-                                image!!.frostedImage,
+                                it.frostedImage,
                                 null,
                                 Modifier.fillMaxSize(),
                                 contentScale = ContentScale.FillBounds,
-                                alpha = if (overlay == Screen.Tools || overlay == Screen.ToolDetails) .94f else .62f,
+                                alpha =
+                                    if (shown?.screen == Screen.Tools || shown?.screen == Screen.ToolDetails) .94f
+                                    else .62f,
                             )
                         }
-                        BackHandler { back() }
-                        key(current) {
+                    }
+                    AnimatedVisibility(
+                        current != null,
+                        enter = EnterTransition.None,
+                        exit =
+                            if (slides)
+                                slideOutVertically(tween(280, easing = FastOutSlowInEasing)) {
+                                    -it
+                                } + fadeOut(tween(280))
+                            else ExitTransition.None,
+                    ) {
+                        val panel = current ?: last[0] ?: return@AnimatedVisibility
+                        key(panel) {
+                            val top = panel.screen in sliding
                             val enter = remember { Animatable(if (style.still) 1f else 0f) }
+                            val pull = remember { Animatable(0f) }
+                            val scope = rememberCoroutineScope()
                             LaunchedEffect(Unit) {
-                                enter.animateTo(1f, tween(185, easing = LinearOutSlowInEasing))
+                                enter.animateTo(
+                                    1f,
+                                    if (top) tween(300, easing = FastOutSlowInEasing)
+                                    else tween(185, easing = LinearOutSlowInEasing),
+                                )
                             }
                             Box(
-                                Modifier.fillMaxSize().graphicsLayer {
-                                    val progress = enter.value
-                                    alpha = progress
-                                    val startTop =
-                                        overlay in
-                                            listOf(
-                                                Screen.Tools,
-                                                Screen.Island,
-                                                Screen.Alerts,
-                                                Screen.Editor,
-                                            )
-                                    translationY =
-                                        (1f - progress) *
-                                            if (startTop) -60.dp.toPx() else 24.dp.toPx()
-                                    scaleX = .975f + .025f * progress
-                                    scaleY = scaleX
-                                }
+                                Modifier.fillMaxSize()
+                                    .then(
+                                        if (top) Modifier.pointerInput(Unit) { swipeAway(pull, scope, ::back) }
+                                        else Modifier
+                                    )
+                                    .graphicsLayer {
+                                        val progress = enter.value
+                                        if (top) {
+                                            // Pulled down from above the screen.
+                                            translationY = (progress - 1f) * size.height + pull.value
+                                        } else {
+                                            alpha = progress
+                                            val startTop =
+                                                panel.screen in listOf(Screen.Island, Screen.Editor)
+                                            translationY =
+                                                (1f - progress) *
+                                                    if (startTop) -60.dp.toPx() else 24.dp.toPx()
+                                            scaleX = .975f + .025f * progress
+                                            scaleY = scaleX
+                                        }
+                                    }
                             ) {
-                                Overlay(current)
+                                Overlay(panel)
                             }
                         }
                     }
                 }
             }
+        }
+    }
+}
+
+/**
+ * Follows a swipe up that no control inside the panel took (sliders, lists, cards), then either
+ * closes the panel or springs it back.
+ */
+private suspend fun PointerInputScope.swipeAway(
+    pull: Animatable<Float, AnimationVector1D>,
+    scope: CoroutineScope,
+    onClose: () -> Unit,
+) {
+    awaitEachGesture {
+        val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Final)
+        val tracker = androidx.compose.ui.input.pointer.util.VelocityTracker()
+        tracker.addPosition(down.uptimeMillis, down.position)
+        val slop = viewConfiguration.touchSlop
+        var dragging = false
+        while (true) {
+            val e = awaitPointerEvent(PointerEventPass.Final)
+            val c = e.changes.firstOrNull { it.id == down.id } ?: break
+            tracker.addPosition(c.uptimeMillis, c.position)
+            val d = c.position - down.position
+            if (!dragging) {
+                if (!c.pressed || c.isConsumed) break
+                if (abs(d.x) > slop && abs(d.x) > abs(d.y)) break
+                if (d.y < -slop) dragging = true else continue
+            }
+            if (!c.pressed) {
+                val velocity = tracker.calculateVelocity().y
+                if (pull.value < -72.dp.toPx() || velocity < -900f) onClose()
+                else scope.launch { pull.animateTo(0f, spring(stiffness = 500f)) }
+                break
+            }
+            c.consume()
+            val y = minOf(0f, d.y + slop)
+            scope.launch { pull.snapTo(y) }
         }
     }
 }

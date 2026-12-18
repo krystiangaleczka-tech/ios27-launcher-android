@@ -103,10 +103,14 @@ fun HomeActivity.Tools(p: Layer) {
         Modifier.fillMaxSize().background(Color.Black.copy(.16f)).safeDrawingPadding(),
         contentAlignment = Alignment.TopCenter,
     ) {
-        Column(Modifier.widthIn(max = 530.dp).fillMaxSize().padding(14.dp)) {
+        Column(
+            Modifier.widthIn(max = 530.dp)
+                .fillMaxSize()
+                .padding(horizontal = 12.dp, vertical = 8.dp)
+        ) {
+            // One header row: edit on the left; battery, Luma settings and close on the right.
             Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                Modifier.fillMaxWidth().padding(bottom = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Round(
@@ -117,28 +121,34 @@ fun HomeActivity.Tools(p: Layer) {
                     selected = null
                 }
                 if (edit)
-                    Text("Edytuj narzędzia", fontSize = 17.sp, fontWeight = FontWeight.SemiBold)
-                Round(Icons.Rounded.Close, "Zamknij", ::back)
-            }
-            Row(
-                Modifier.fillMaxWidth().padding(start = 14.dp, end = 2.dp, bottom = 4.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
+                    Text(
+                        "Edytuj narzędzia",
+                        Modifier.weight(1f).padding(start = 6.dp),
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                else Spacer(Modifier.weight(1f))
                 Text(
                     if (device.battery < 0) "Bateria"
                     else "${device.battery}%" + if (device.charging) " • ładowanie" else "",
+                    Modifier.padding(end = 4.dp),
                     color = White.copy(.86f),
-                    fontSize = 13.sp,
+                    fontSize = 14.sp,
                     style = figures.copy(letterSpacing = 0.sp),
                 )
                 Round(Icons.Rounded.Settings, "Ustawienia Luma") { open(Screen.Settings) }
             }
-            Row(Modifier.fillMaxWidth().weight(1f)) {
+            // The grid is centred; the group rail sits in the right margin beside it.
+            BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
+                val rail = 34.dp
+                val gridWidth = minOf(maxWidth - rail * 2, 420.dp)
+                val scroll = rememberScrollState()
                 BoxWithConstraints(
-                    Modifier.weight(1f)
+                    Modifier.align(Alignment.TopCenter)
+                        .width(gridWidth)
                         .fillMaxHeight()
-                        .verticalScroll(rememberScrollState(), enabled = drag == null)
+                        // Only scroll when the tools overflow, so a swipe up can close the panel.
+                        .verticalScroll(scroll, enabled = drag == null && scroll.maxValue > 0)
                 ) {
                     val cell = maxWidth / 4
                     val pixels = with(LocalDensity.current) { cell.toPx() }
@@ -198,7 +208,7 @@ fun HomeActivity.Tools(p: Layer) {
                                         else IntOffset.Zero
                                     }
                                     .size(cell * item.span, cell * c.h)
-                                    .padding(5.dp)
+                                    .padding(6.dp)
                                     .then(
                                         if (highlight) Modifier.border(2.dp, Sky, shape)
                                         else Modifier
@@ -271,8 +281,12 @@ fun HomeActivity.Tools(p: Layer) {
                         }
                     }
                 }
+                val content = gridWidth / 4 * max(4, rows)
                 Column(
-                    Modifier.width(42.dp).fillMaxHeight().pointerInput(nav) {
+                    Modifier.align(Alignment.TopEnd)
+                        .padding(top = maxOf(0.dp, content / 2 - nav.size * 26.dp))
+                        .width(rail)
+                        .pointerInput(nav) {
                         var anchor = 0f
                         detectVerticalDragGestures(onDragStart = { anchor = 0f }) { e, y ->
                             e.consume()
@@ -292,7 +306,7 @@ fun HomeActivity.Tools(p: Layer) {
                     horizontalAlignment = Alignment.CenterHorizontally,
                 ) {
                     for (n in nav) Box(
-                        Modifier.size(42.dp, 52.dp)
+                        Modifier.size(rail, 52.dp)
                             .clickable {
                                 group = n
                                 selected = null
@@ -341,19 +355,8 @@ fun HomeActivity.Tools(p: Layer) {
                     gallery = true
                 }
             else
-                Box(
-                    Modifier.fillMaxWidth().height(48.dp).pointerInput(Unit) {
-                        detectVerticalDragGestures { e, d ->
-                            if (d < 0) {
-                                e.consume()
-                                back()
-                            }
-                        }
-                    },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(Icons.Rounded.KeyboardArrowUp, "Przesuń w górę, aby zamknąć")
-                }
+                // A hint: swipe up anywhere on the panel to slide it away. A tap closes it too.
+                CloseHandle(::back)
         }
         if (gallery) {
             var query by remember { mutableStateOf("") }
@@ -592,5 +595,19 @@ private fun Action(icon: androidx.compose.ui.graphics.vector.ImageVector, label:
             fontWeight = FontWeight.Medium,
             textAlign = TextAlign.Center,
         )
+    }
+}
+
+/** The only close button of the pulled-down panels; a swipe up closes them too. */
+@Composable
+fun CloseHandle(onClose: () -> Unit) {
+    Box(
+        Modifier.fillMaxWidth()
+            .height(48.dp)
+            .clickable(role = Role.Button, onClick = onClose)
+            .semantics { contentDescription = "Zamknij" },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(Icons.Rounded.KeyboardArrowUp, null, tint = White.copy(.8f))
     }
 }

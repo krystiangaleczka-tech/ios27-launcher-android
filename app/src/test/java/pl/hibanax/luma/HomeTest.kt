@@ -338,6 +338,25 @@ class HomeTest {
     }
 
     @Test
+    fun panelsSlideAwayWithSwipeUp() {
+        preview()
+        for (corner in listOf("Powiadomienia", "Narzędzia")) {
+            ui.onNodeWithContentDescription(corner).performClick()
+            ui.runOnIdle { assertEquals(1, home.stack.size) }
+            ui.onRoot().performTouchInput {
+                swipe(
+                    androidx.compose.ui.geometry.Offset(centerX, height * .86f),
+                    androidx.compose.ui.geometry.Offset(centerX, height * .4f),
+                    220,
+                )
+            }
+            ui.waitForIdle()
+            ui.runOnIdle { assertTrue(corner, home.stack.isEmpty()) }
+        }
+        ui.onNodeWithContentDescription("Zamknij").assertDoesNotExist()
+    }
+
+    @Test
     fun fullColorPickerSavesOnlyAfterConfirmation() {
         preview()
         val before = home.state

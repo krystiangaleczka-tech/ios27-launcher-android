@@ -408,8 +408,53 @@ private fun HomeActivity.DesktopPages(pages: List<String>) {
     val frameTop = bars.getTop(density)
     val frameLeft = WindowInsets.systemGestures.getLeft(density, LayoutDirection.Ltr)
     val frameRight = WindowInsets.systemGestures.getRight(density, LayoutDirection.Ltr)
+    // Up: search on grid pages. Down: notifications on the left 30%, controls elsewhere.
+    fun pull(down: Boolean, x: Float, width: Int): Screen? =
+        when {
+            !down -> if (pager.currentPage in 1..pages.size) Screen.Search else null
+            x < width * .3f -> Screen.Alerts
+            else -> Screen.Tools
+        }
     val surface =
-        Modifier.fillMaxSize().pointerInput(editing, pages, screen) {
+        Modifier.fillMaxSize()
+            .pointerInput(editing, pages) {
+                // While pages are still settling the pager takes any touch at once as a drag, so
+                // a pull down would wait for it to stop. Here the gesture is read before the
+                // pager sees it: a mostly vertical move opens the panel and the pages settle
+                // underneath.
+                if (editing) return@pointerInput
+                awaitEachGesture {
+                    val start =
+                        awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Initial)
+                    if (!pager.isScrollInProgress || layer != null) return@awaitEachGesture
+                    val p = start.position
+                    if (p.y < frameTop || p.x < frameLeft || p.x > size.width - frameRight)
+                        return@awaitEachGesture
+                    val slop = viewConfiguration.touchSlop
+                    val reach = 36.dp.toPx()
+                    var claimed = false
+                    while (true) {
+                        val c =
+                            awaitPointerEvent(PointerEventPass.Initial).changes.firstOrNull {
+                                it.id == start.id
+                            } ?: break
+                        if (!c.pressed) break
+                        if (claimed) {
+                            c.consume()
+                            continue
+                        }
+                        val d = c.position - p
+                        if (abs(d.x) > slop * 2 && abs(d.x) > abs(d.y) * 1.2f) break
+                        if (abs(d.y) > reach && abs(d.y) > abs(d.x)) {
+                            val which = pull(d.y > 0, p.x, size.width) ?: break
+                            c.consume()
+                            claimed = true
+                            open(which)
+                        }
+                    }
+                }
+            }
+            .pointerInput(editing, pages, screen) {
             if (editing) {
                 detectDragGestures(
                     onDragStart = { point ->
@@ -454,7 +499,7 @@ private fun HomeActivity.DesktopPages(pages: List<String>) {
                     val p = start.position
                     if (p.y < frameTop || p.x < frameLeft || p.x > size.width - frameRight)
                         return@awaitEachGesture
-                    val reach = 44.dp.toPx()
+                    val reach = 36.dp.toPx()
                     while (true) {
                         val c =
                             awaitPointerEvent().changes.firstOrNull { it.id == start.id } ?: break
@@ -466,15 +511,7 @@ private fun HomeActivity.DesktopPages(pages: List<String>) {
                         )
                             break
                         if (abs(delta.y) > reach && !pager.isScrollInProgress && layer == null) {
-                            // Up: search. Down: notifications on the left 30%, controls elsewhere.
-                            val which =
-                                when {
-                                    delta.y < 0 ->
-                                        if (pager.currentPage in 1..pages.size) Screen.Search
-                                        else null
-                                    p.x < size.width * .3f -> Screen.Alerts
-                                    else -> Screen.Tools
-                                }
+                            val which = pull(delta.y > 0, p.x, size.width)
                             if (which != null) {
                                 c.consume()
                                 open(which)
@@ -502,6 +539,17 @@ private fun HomeActivity.DesktopPages(pages: List<String>) {
             val gs = if (m.landscape) m.gridWidth else minOf(w * .927f, maxWidth)
             val items = state.tiles
             val target = drag?.let { hit(it.point) }
+            // The pager takes a gesture only after twice the usual sideways move, so a pull down
+            // that drifts a little to the side still opens notifications or controls. Pages
+            // get the usual configuration back for their own taps and scrolls.
+            val config = LocalViewConfiguration.current
+            val wide =
+                remember(config) {
+                    object : ViewConfiguration by config {
+                        override val touchSlop = config.touchSlop * 2f
+                    }
+                }
+            CompositionLocalProvider(LocalViewConfiguration provides wide) {
             HorizontalPager(
                 pager,
                 Modifier.fillMaxSize(),
@@ -524,7 +572,10 @@ private fun HomeActivity.DesktopPages(pages: List<String>) {
                         abs(pager.currentPage - n + pager.currentPageOffsetFraction) < 1f
                     }
                 }
-                CompositionLocalProvider(LocalOnScreen provides onScreen) {
+                CompositionLocalProvider(
+                    LocalOnScreen provides onScreen,
+                    LocalViewConfiguration provides config,
+                ) {
                 Box(
                     Modifier.fillMaxSize()
                         .then(if (hidden) Modifier.clearAndSetSemantics {} else Modifier)
@@ -598,6 +649,7 @@ private fun HomeActivity.DesktopPages(pages: List<String>) {
                 }
                 }
                 }
+            }
             }
             // Read while drawing only, so a page swipe does not recompose the whole desktop.
             fun fade() =

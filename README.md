@@ -12,10 +12,10 @@ Zrzuty pochodzą z testów interfejsu. Telefon pokaże zainstalowane aplikacje i
 
 ## Wygląd według ramek z planu
 
-- **Pulpit (R01)** ma proporcje pionowe z planu: widżety od 9,3% wysokości ekranu, sześć rzędów co 11,6%, pastylka **Szukaj** od 80,1% i dock od 85,8% do 98,6%. Ikona i widżet zaczynają się u góry komórki, a podpis leży tuż pod nią. Paski systemu przesuwają tylko górę siatki i dock, szerokość ikon zostaje bez zmian.
+- **Pulpit (R01)** ma proporcje pionowe z planu, z siatką podniesioną o 14 dp: widżety od 9,3% wysokości ekranu minus 14 dp, sześć rzędów co 11,6%, pastylka **Szukaj** od 80,1% i dock od 85,8% do 98,6%. Ikona i widżet zaczynają się u góry komórki, a podpis leży tuż pod nią. Paski systemu przesuwają tylko górę siatki i dock, szerokość ikon zostaje bez zmian.
 - **Wyspa** leży na przedniej kamerze, w wierszu paska stanu. Gdy Android nie poda wycięcia, Luma używa położenia z R01. Pulpit nie ma już dzwonka ani zębatki u góry. Ich miejsce zajmują niewidoczne pola pod paskiem systemu, z nazwami **Powiadomienia** i **Narzędzia** dla TalkBack.
 - **Tapeta Perła** jest domyślna dla nowych układów. Zapisane układy zachowują wybraną wcześniej tapetę.
-- **Font Inter** (OFL 1.1) zastępuje Roboto. Podpisy ikon mają zwykłą grubość i lekki cień. Pastylka **Szukaj** jest jasna i mała.
+- **Font Inter** (OFL 1.1) zastępuje Roboto. Podpisy ikon mają zwykłą grubość i lekki cień. Pastylka **Szukaj** jest jasna i mała. Podczas przesuwania stron pokazuje kropki, a napis wraca płynnie 2 s po zatrzymaniu.
 - **Narzędzia (R23)** nie mają tytułu. U góry są tylko plus i krzyżyk, pod nimi stan baterii i zębatka **Ustawienia Luma**. Tło przepuszcza rozmyty pulpit, włączona latarka ma bursztynowe koło.
 - **Rozwinięta jasność i głośność (R26)** to duży suwak na środku i trzy okrągłe akcje pod nim.
 - **Powiadomienia (R43)** leżą na rozmytym pulpicie. U góry są data i duży zegar, karty z czasem w prawym górnym rogu są na dole. Wybór Liczba, Stosy i Lista jest pod kartami.
@@ -59,10 +59,12 @@ Przed odinstalowaniem lub zmianą klucza podpisującego wykonaj eksport. Android
 | Cel | Czynność |
 |---|---|
 | Dzisiaj i biblioteka | Przesuń w prawo na pierwszej stronie lub w lewo na ostatniej. |
-| Szukanie | Dotknij **Szukaj** albo przesuń w dół od środka. Wpisz np. „lodz”, aby znaleźć „Łódź”. |
-| Powiadomienia i narzędzia | Przeciągnij w dół poniżej paska systemu po lewej lub prawej. Te same rogi reagują też na dotknięcie i mają nazwy dla TalkBack. |
+| Szukanie | Dotknij **Szukaj** albo przesuń w górę na stronie z ikonami. Wpisz np. „lodz”, aby znaleźć „Łódź”. |
+| Powiadomienia i narzędzia | Przeciągnij w dół w dowolnym miejscu pulpitu: lewe 30% szerokości otwiera powiadomienia, reszta narzędzia. Niewidoczne pola w górnych rogach reagują też na dotknięcie i mają nazwy dla TalkBack. |
 | Dostosowanie | Przytrzymaj wolne miejsce, wybierz **Edytuj → Dostosuj**. Duże ikony ukrywają podpisy. Kolor i rozmiar można zmienić niezależnie. Zatwierdź haczykiem lub zamknij krzyżykiem. |
 | Szkło i ruch | Otwórz **Ustawienia Luma → Wygląd i szkło**. |
+| Wyspa | **Ustawienia Luma → Wyspa nad aparatem** przesuwa wyspę w pionie i zmienia jej wysokość i szerokość. Podgląd jest na żywo, haczyk zapisuje. |
+| Obrót | Pulpit domyślnie zostaje w pionie. **Ustawienia Luma → Tryb poziomy** włącza obrót. W poziomie strona ma 8 kolumn i 3 rzędy jak na iPadzie. Strona z kafelkiem na granicy 3. i 4. rzędu zostaje w układzie 4 × 6. |
 | Przenoszenie | Przytrzymaj ikonę i wybierz edycję. Przeciągnij skrót na inny, aby utworzyć folder. Przytrzymaj przy brzegu, żeby przejść na sąsiednią stronę. |
 | Folder | Dotknij nazwy, by ją zmienić. Przytrzymaj ikonę w folderze, żeby wyjąć ją na pulpit. |
 | Widżety | W edycji wybierz **Dodaj widżet**. Nałóż dwie zgodne karty Luma tego samego rozmiaru. Przewijaj stos w pionie. Widżety zewnętrzne przenoś po włączeniu edycji. |

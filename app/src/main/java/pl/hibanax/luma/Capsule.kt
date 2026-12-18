@@ -95,7 +95,8 @@ fun HomeActivity.capsuleWidth(): Dp {
     val screen = LocalDisplay.current.width / LocalDensity.current.density
     val width by
         animateDpAsState(
-            (screen * if (main == null) .317f else .47f).coerceIn(95f, 245f).dp,
+            (screen * if (main == null) .317f else .47f).coerceIn(95f, 245f).dp +
+                island.dw.dp,
             animationSpec =
                 if (look.still) snap() else spring(stiffness = 650f, dampingRatio = .86f),
             label = "Kapsuła",
@@ -273,7 +274,7 @@ fun HomeActivity.Activities(p: Layer) {
     ) {
         // R36: the black panel grows sideways and down from the island; the camera
         // zone at its top stays empty.
-        val frame = islandFrame(safeTop, maxHeight)
+        val frame = islandFrame(safeTop, maxHeight, island)
         Column(
             Modifier.padding(top = (frame.top - 6.dp).coerceAtLeast(0.dp))
                 .windowInsetsPadding(
@@ -331,6 +332,9 @@ fun HomeActivity.Activities(p: Layer) {
     }
 }
 
+/** Offsets in dp added to the automatic island frame (Luma settings → Wyspa nad aparatem). */
+data class IslandFit(val dy: Float = 0f, val dh: Float = 0f, val dw: Float = 0f)
+
 /** Island position on this screen: the camera cut-out when Android reports it, else R01. */
 internal class IslandFrame(val x: Dp, val y: Dp, val height: Dp) {
     val top: Dp
@@ -338,7 +342,7 @@ internal class IslandFrame(val x: Dp, val y: Dp, val height: Dp) {
 }
 
 @Composable
-internal fun islandFrame(safeTop: Dp, screenHeight: Dp): IslandFrame {
+internal fun islandFrame(safeTop: Dp, screenHeight: Dp, fit: IslandFit = IslandFit()): IslandFrame {
     val view = LocalView.current
     val density = LocalDensity.current
     val screen = LocalDisplay.current
@@ -348,11 +352,56 @@ internal fun islandFrame(safeTop: Dp, screenHeight: Dp): IslandFrame {
         }
     val cy =
         with(density) {
-            hole?.exactCenterY()?.toDp()
+            hole?.exactCenterY()?.toDp()?.plus(2.dp)
                 ?: if (safeTop > 0.dp) safeTop / 2 else screenHeight * .035f
         }
     val cx = with(density) { hole?.exactCenterX()?.toDp() ?: (screen.width / 2f).toDp() }
+    // The lens sits low in the reported cut-out, so the pill covers most of its height.
     val pill =
-        (2 * (cy - screenHeight * .012f)).coerceIn(24.dp, maxOf(24.dp, screenHeight * .042f))
-    return IslandFrame(cx, cy, pill)
+        if (hole != null) with(density) { (hole.height() * .86f).toDp() }.coerceIn(26.dp, 44.dp)
+        else (2 * (cy - screenHeight * .012f)).coerceIn(24.dp, maxOf(24.dp, screenHeight * .042f))
+    return IslandFrame(cx, cy + fit.dy.dp, (pill + fit.dh.dp).coerceAtLeast(16.dp))
+}
+
+/** Live calibration: the island on the desktop follows the sliders. */
+@Composable
+fun HomeActivity.IslandFitSheet() {
+    val fit = island
+    fun change(next: IslandFit) {
+        islandDraft = next
+    }
+    fun step(v: Float) = kotlin.math.round(v * 2f) / 2f
+    fun label(v: Float) = (if (v > 0f) "+" else "") + "%.1f".format(v) + " dp"
+    Sheet(
+        "Wyspa nad aparatem",
+        done = {
+            saveIslandFit(fit)
+            back()
+        },
+        max = .5f,
+    ) {
+        Note("Przesuń suwaki tak, żeby wyspa zakryła obiektyw przedniego aparatu.")
+        Text("Położenie w pionie   ${label(fit.dy)}")
+        Slider(
+            fit.dy,
+            { change(fit.copy(dy = step(it))) },
+            Modifier.semantics { contentDescription = "Położenie wyspy w pionie" },
+            valueRange = -12f..12f,
+        )
+        Text("Wysokość   ${label(fit.dh)}")
+        Slider(
+            fit.dh,
+            { change(fit.copy(dh = step(it))) },
+            Modifier.semantics { contentDescription = "Wysokość wyspy" },
+            valueRange = -12f..16f,
+        )
+        Text("Szerokość   ${label(fit.dw)}")
+        Slider(
+            fit.dw,
+            { change(fit.copy(dw = step(it))) },
+            Modifier.semantics { contentDescription = "Szerokość wyspy" },
+            valueRange = -60f..80f,
+        )
+        Pill("Przywróć automatyczne", Modifier.fillMaxWidth()) { change(IslandFit()) }
+    }
 }

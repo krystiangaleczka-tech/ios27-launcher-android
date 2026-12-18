@@ -53,6 +53,16 @@ fun HomeActivity.SettingsSheet() {
             open(Screen.Glass)
         }
         Option("Tapety i blokada", icon = Icons.Rounded.Lock) { open(Screen.Wallpapers) }
+        Option("Wyspa nad aparatem", "Dopasuj położenie i rozmiar do obiektywu") {
+            open(Screen.IslandFit)
+        }
+        Option(
+            "Tryb poziomy",
+            "Pulpit obraca się razem z telefonem. Domyślnie zostaje w pionie.",
+            checked = landscape,
+        ) {
+            allowLandscape(!landscape)
+        }
         Option("Strony i widżety", icon = Icons.AutoMirrored.Rounded.List) {
             desktop()
             editing = true

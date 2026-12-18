@@ -59,28 +59,34 @@ fun HomeActivity.WidgetContent(tile: Tile, provider: AppWidgetProviderInfo?) {
         val compact = unit < 111.dp
         when (tile.card) {
             Card.Clock -> {
-                Box(
-                    Modifier.fillMaxSize()
-                        .background(
-                            Brush.linearGradient(
-                                listOf(
-                                    if (look.style == Style.Tint) color.copy(alpha = .55f)
-                                    else Color(0xff3d76b0),
-                                    Color(0xff0c203f),
+                // The blue face belongs to the colourful style only. Glass and dark styles draw
+                // the dial in the icon colour on the same surface as the other widgets.
+                val face =
+                    when (look.style) {
+                        Style.Normal ->
+                            Modifier.background(
+                                Brush.linearGradient(listOf(Color(0xff3d76b0), Color(0xff0c203f)))
+                            )
+                        Style.Tint ->
+                            Modifier.background(
+                                Brush.linearGradient(
+                                    listOf(color.copy(alpha = .55f), Color(0xff0c203f))
                                 )
                             )
-                        )
-                ) {
+                        else -> Modifier
+                    }
+                val ink = if (look.style == Style.Normal || look.style == Style.Tint) White else color
+                Box(Modifier.fillMaxSize().then(face)) {
                     val radius = unit * .44f
                     Canvas(
                         Modifier.size(radius * 2)
                             .align(if (tile.w > tile.h) Alignment.CenterStart else Alignment.Center)
                     ) {
                         val r = size.minDimension / 2
-                        drawCircle(White.copy(.08f))
+                        drawCircle(ink.copy(.08f))
                         for (i in 0..59) rotate(i * 6f) {
                             drawLine(
-                                White.copy(if (i % 5 == 0) .94f else .45f),
+                                ink.copy(if (i % 5 == 0) .94f else .45f),
                                 Offset(r, r * .07f),
                                 Offset(r, r * if (i % 5 == 0) .17f else .105f),
                                 r * .022f,
@@ -98,17 +104,17 @@ fun HomeActivity.WidgetContent(tile: Tile, provider: AppWidgetProviderInfo?) {
                                 )
                             }
                         }
-                        hand(now.hour * 30f + now.minute * .5f, .49f, .07f, White)
-                        hand(now.minute * 6f, .73f, .045f, White)
-                        hand(now.second * 6f, .83f, .018f, Color(0xffffb45c))
-                        drawCircle(White, r * .046f)
+                        hand(now.hour * 30f + now.minute * .5f, .49f, .07f, ink)
+                        hand(now.minute * 6f, .73f, .045f, ink)
+                        hand(now.second * 6f, .83f, .018f, if (ink == White) Color(0xffffb45c) else accent)
+                        drawCircle(ink, r * .046f)
                     }
                     if (tile.w > tile.h)
                         Text(
                             now.format(DateTimeFormatter.ofPattern("HH:mm")),
                             Modifier.align(Alignment.CenterEnd).padding(end = 20.dp),
                             fontSize = 30.sp,
-                            color = White,
+                            color = ink,
                             style = figures,
                         )
                 }
@@ -294,6 +300,8 @@ fun HomeActivity.Today(width: Dp, header: Dp) {
                 }
             }
         }
+        // Room between the last widget and the button, so a tap on one does not hit the other.
+        Spacer(Modifier.height(24.dp))
         Pill("Dodaj widżet") { open(Screen.Gallery, TODAY) }
         Spacer(Modifier.height(32.dp))
     }

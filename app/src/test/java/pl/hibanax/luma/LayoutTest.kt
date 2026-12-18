@@ -251,7 +251,8 @@ class LayoutTest {
         val h = 915f
         val m = homeMetrics(412.dp, h.dp, 0.dp, 0.dp, large = false)
         fun frac(v: Dp) = v.value / h
-        assertEquals(.093f, frac(m.gridTop), .004f)
+        // R01 starts at 9.3%; the grid is lifted by LIFT and keeps the R01 row pitch.
+        assertEquals(.093f, frac(m.gridTop + LIFT), .004f)
         assertEquals(112f / 966f, frac(m.row), .004f)
         assertEquals(.801f, frac(m.searchTop), .006f)
         assertEquals(.036f, frac(m.searchHeight), .003f)
@@ -263,5 +264,16 @@ class LayoutTest {
         assertTrue(bars.gridTop >= 58.dp && bars.dockTop + bars.dockHeight <= (h - 24).dp)
         assertEquals(m.icon.value, bars.icon.value, .5f)
         assertTrue(bars.searchTop + bars.searchHeight <= bars.dockTop)
+        assertTrue(m.gridBottom < m.searchTop)
+    }
+
+    @Test
+    fun landscapeUsesWideGrid() {
+        val m = homeMetrics(891.dp, 411.dp, 24.dp, 16.dp, large = false)
+        assertTrue(m.landscape)
+        assertTrue(m.gridWidth > 800.dp && m.width <= 460.dp)
+        assertTrue(m.icon >= 48.dp && m.icon + 16.dp <= m.row)
+        assertTrue(m.gridBottom <= m.searchTop && m.searchTop + m.searchHeight <= m.dockTop)
+        assertTrue(m.dockTop + m.dockHeight <= 411.dp)
     }
 }

@@ -261,7 +261,11 @@ class HomeTest {
                 ui.onAllNodesWithTag("paper-" + paper, true).fetchSemanticsNodes().isNotEmpty()
             }
             val tagged =
-                ui.onAllNodes(matcher, true).fetchSemanticsNodes().associateBy {
+                // Neighbouring pages are composed off screen ahead of a swipe; count this one.
+                ui.onAllNodes(matcher, true)
+                    .fetchSemanticsNodes()
+                    .filter { it.boundsInRoot.width > 0f && it.boundsInRoot.right <= width }
+                    .associateBy {
                     it.config[androidx.compose.ui.semantics.SemanticsProperties.TestTag]
                 }
             val icons = tiles.map { t ->
@@ -310,11 +314,11 @@ class HomeTest {
     @Test
     fun downwardGestureHasOneTarget() {
         preview()
-        fun down(x: Float, y: Float, expect: Screen) {
+        fun down(x: Float, y: Float, expect: Screen, dy: Float = .23f) {
             ui.onRoot().performTouchInput {
                 swipe(
                     androidx.compose.ui.geometry.Offset(width * x, height * y),
-                    androidx.compose.ui.geometry.Offset(width * x, height * (y + .23f)),
+                    androidx.compose.ui.geometry.Offset(width * x, height * (y + dy)),
                     320,
                 )
             }
@@ -324,9 +328,13 @@ class HomeTest {
                 home.back()
             }
         }
+        // Down: the left 30% opens notifications, the rest the controls, anywhere on the page.
         down(.22f, .054f, Screen.Alerts)
         down(.83f, .054f, Screen.Tools)
-        down(.51f, .40f, Screen.Search)
+        down(.2f, .40f, Screen.Alerts)
+        down(.51f, .40f, Screen.Tools)
+        // Up: search.
+        down(.51f, .62f, Screen.Search, -.23f)
     }
 
     @Test
@@ -354,7 +362,13 @@ class HomeTest {
             assertEquals(before.tiles, home.state.tiles)
             assertEquals(home.state, LayoutStore(home.filesDir).load())
         }
-        ui.onNodeWithTag("emblem-Recorder", true).assertIsDisplayed()
+        val width = ui.onRoot().fetchSemanticsNode().boundsInRoot.width
+        assertEquals(
+            1,
+            ui.onAllNodesWithTag("emblem-Recorder", true).fetchSemanticsNodes().count {
+                it.boundsInRoot.width > 0f && it.boundsInRoot.right <= width
+            },
+        )
         openPicker()
         ui.onNodeWithText("Z aplikacji").performClick()
         ui.onNodeWithContentDescription("Zapisz").performClick()
@@ -549,6 +563,7 @@ class HomeTest {
             assertTrue(home.stack.isEmpty())
             assertEquals(before, home.state)
         }
+        ui.mainClock.advanceTimeBy(2600)
         ui.onNodeWithText("Szukaj").assertIsDisplayed()
     }
 
@@ -667,6 +682,7 @@ class HomeTest {
         fastSwipe(Card.Clock.title, false)
         ui.onNodeWithText("Dzisiaj").assertIsDisplayed()
         fastSwipe(Card.Battery.title, true)
+        ui.mainClock.advanceTimeBy(2600)
         ui.onNodeWithText("Szukaj").assertIsDisplayed()
         fastSwipe(Card.Calendar.title, true)
         ui.onRoot().performTouchInput { swipeRight() }

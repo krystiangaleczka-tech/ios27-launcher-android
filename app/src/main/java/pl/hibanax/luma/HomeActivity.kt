@@ -53,6 +53,7 @@ enum class Screen {
     WidgetSize,
     Timer,
     Remove,
+    IslandFit,
 }
 
 data class Layer(
@@ -113,6 +114,35 @@ class HomeActivity : ComponentActivity() {
     var importing by mutableStateOf(false)
         private set
 
+    /** Manual fit of the island to the camera hole, kept on this phone only. */
+    var islandFit by mutableStateOf(IslandFit())
+        private set
+
+    var islandDraft by mutableStateOf<IslandFit?>(null)
+    val island
+        get() = islandDraft ?: islandFit
+
+    fun saveIslandFit(fit: IslandFit) {
+        islandFit = fit
+        prefs.edit {
+            putFloat("islandDy", fit.dy)
+            putFloat("islandDh", fit.dh)
+            putFloat("islandDw", fit.dw)
+        }
+    }
+
+    /** Off by default: the home screen stays in portrait unless enabled in Luma settings. */
+    var landscape by mutableStateOf(false)
+        private set
+
+    fun allowLandscape(on: Boolean) {
+        landscape = on
+        prefs.edit { putBoolean("landscape", on) }
+        requestedOrientation =
+            if (on) android.content.pm.ActivityInfo.SCREEN_ORIENTATION_FULL_USER
+            else android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+    }
+
     val stack = mutableStateListOf<Layer>()
     val layer
         get() = stack.lastOrNull()
@@ -123,6 +153,7 @@ class HomeActivity : ComponentActivity() {
     fun open(screen: Screen, key: String = "", extra: String = "", at: Offset = Offset.Zero) {
         if (screen == Screen.Look || screen == Screen.Glass) appearance = state.profile.look
         if (screen == Screen.Tools) toolGroup = 0
+        if (screen == Screen.IslandFit) islandDraft = islandFit
         if (screen == Screen.Wallpapers) {
             pairDraft = state.profile.pairing
             wallpaperResults = emptyMap()
@@ -136,6 +167,7 @@ class HomeActivity : ComponentActivity() {
             Screen.Look,
             Screen.Glass -> appearance = null
             Screen.Wallpapers -> pairDraft = null
+            Screen.IslandFit -> islandDraft = null
             Screen.ConfirmImport -> pendingImport = null
             null -> {
                 editing = false
@@ -151,6 +183,7 @@ class HomeActivity : ComponentActivity() {
         appearance = null
         pendingImport = null
         pairDraft = null
+        islandDraft = null
         editing = false
         navigation++
     }
@@ -207,6 +240,13 @@ class HomeActivity : ComponentActivity() {
         enableEdgeToEdge(androidx.activity.SystemBarStyle.dark(android.graphics.Color.TRANSPARENT))
         rescue = savedInstanceState == null && prefs.getBoolean("starting", false)
         prefs.edit { putBoolean("starting", true) }
+        islandFit =
+            IslandFit(
+                prefs.getFloat("islandDy", 0f),
+                prefs.getFloat("islandDh", 0f),
+                prefs.getFloat("islandDw", 0f),
+            )
+        allowLandscape(prefs.getBoolean("landscape", false))
         state = store.load()
         rescue = rescue || store.recovered
         isHome = roles.isRoleHeld(RoleManager.ROLE_HOME)

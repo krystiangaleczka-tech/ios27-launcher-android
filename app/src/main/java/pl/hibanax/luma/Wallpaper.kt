@@ -7,11 +7,15 @@ import androidx.core.graphics.createBitmap
 import androidx.core.graphics.get
 import androidx.core.graphics.scale
 import androidx.core.graphics.toColorInt
+import androidx.compose.ui.graphics.asImageBitmap
 import java.io.File
 import java.security.MessageDigest
 import kotlin.math.*
 
 class Backdrop(val image: Bitmap, val frosted: Bitmap, val source: String) {
+    /** Shared by every glass surface, so the wrapper is not rebuilt on each frame. */
+    val frostedImage by lazy { frosted.asImageBitmap() }
+
     fun sample(x: Float, y: Float) =
         image[
             (image.width * x).toInt().coerceIn(0, image.width - 1),
@@ -81,8 +85,10 @@ object Pictures {
         }
         // A small, prefiltered texture can be sampled by all glass surfaces without capturing the
         // screen.
-        val small = image.scale(max(1, w / 6), max(1, h / 6), true)
-        val frosted = small.scale(max(2, w / 30), max(2, h / 30), true)
+        // A real blur on a low-resolution copy: stretched back to the screen it stays smooth, while
+        // a plain 1/30 downscale showed blocks and streaks under the icons.
+        val small = image.scale(max(1, w / 4), max(1, h / 4), true)
+        val frosted = blurred(small.scale(max(2, w / 10), max(2, h / 10), true), 4, 3)
         return Backdrop(
             if (p.blur) frosted.scale(w, h, true) else image,
             frosted,
@@ -92,6 +98,48 @@ object Pictures {
 
     // Original palettes and Bézier contours. Generated once per background, away from the UI
     // thread.
+    /** Separable box blur, [passes] times (close to a Gaussian), on a small software bitmap. */
+    internal fun blurred(src: Bitmap, radius: Int, passes: Int): Bitmap {
+        val w = src.width
+        val h = src.height
+        val a = IntArray(w * h)
+        src.getPixels(a, 0, w, 0, 0, w, h)
+        val b = IntArray(w * h)
+        fun pass(from: IntArray, to: IntArray, horizontal: Boolean) {
+            val lines = if (horizontal) h else w
+            val length = if (horizontal) w else h
+            val n = 2 * radius + 1
+            for (line in 0 until lines) {
+                fun at(i: Int): Int {
+                    val k = i.coerceIn(0, length - 1)
+                    return if (horizontal) line * w + k else k * w + line
+                }
+                var r = 0
+                var g = 0
+                var bl = 0
+                for (i in -radius..radius) {
+                    val c = from[at(i)]
+                    r += c shr 16 and 255
+                    g += c shr 8 and 255
+                    bl += c and 255
+                }
+                for (i in 0 until length) {
+                    to[at(i)] = (255 shl 24) or (r / n shl 16) or (g / n shl 8) or (bl / n)
+                    val out = from[at(i - radius)]
+                    val inn = from[at(i + radius + 1)]
+                    r += (inn shr 16 and 255) - (out shr 16 and 255)
+                    g += (inn shr 8 and 255) - (out shr 8 and 255)
+                    bl += (inn and 255) - (out and 255)
+                }
+            }
+        }
+        repeat(passes) {
+            pass(a, b, true)
+            pass(b, a, false)
+        }
+        return createBitmap(w, h).apply { setPixels(a, 0, w, 0, 0, w, h) }
+    }
+
     private fun silk(key: String): Bitmap {
         val shades =
             when (key) {

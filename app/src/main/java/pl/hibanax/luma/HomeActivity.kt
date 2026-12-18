@@ -2,6 +2,8 @@ package pl.hibanax.luma
 
 import android.Manifest
 import android.app.ActivityOptions
+import android.app.AppOpsManager
+import android.app.usage.UsageStatsManager
 import android.app.WallpaperManager
 import android.app.role.RoleManager
 import android.appwidget.*
@@ -54,6 +56,7 @@ enum class Screen {
     Timer,
     Remove,
     IslandFit,
+    Arrange,
 }
 
 data class Layer(
@@ -424,11 +427,75 @@ class HomeActivity : ComponentActivity() {
                 .onSuccess { map ->
                     entries = available(map)
                     val personal = entries.values.filter { it.personal }
-                    save(state.reconcile(personal.map { it.key }, personal.favorites()))
+                    save(state.reconcile(ranked(personal, newest = true), personal.favorites()))
                 }
                 .onFailure { message("Lista aplikacji jest niedostępna") }
             loading = false
         }
+    }
+
+    /** Time each app was in front over the last 30 days, or null without usage access. */
+    fun usage(): Map<String, Long>? {
+        val ops = getSystemService(AppOpsManager::class.java) ?: return null
+        val mode =
+            runCatching {
+                    ops.unsafeCheckOpNoThrow(
+                        AppOpsManager.OPSTR_GET_USAGE_STATS,
+                        Process.myUid(),
+                        packageName,
+                    )
+                }
+                .getOrDefault(AppOpsManager.MODE_ERRORED)
+        val allowed =
+            if (mode == AppOpsManager.MODE_DEFAULT)
+                checkSelfPermission(Manifest.permission.PACKAGE_USAGE_STATS) ==
+                    PackageManager.PERMISSION_GRANTED
+            else mode == AppOpsManager.MODE_ALLOWED
+        if (!allowed) return null
+        val stats = getSystemService(UsageStatsManager::class.java) ?: return null
+        val now = System.currentTimeMillis()
+        return runCatching {
+                stats.queryAndAggregateUsageStats(now - 30L * 24 * 60 * 60 * 1000, now).mapValues {
+                    it.value.totalTimeInForeground
+                }
+            }
+            .getOrNull()
+            ?.takeIf { it.isNotEmpty() }
+    }
+
+    /**
+     * App keys in home screen order: most used first when usage access is on, otherwise (or with
+     * [newest] and no usage data) the latest installs first, then by name.
+     */
+    fun ranked(list: List<Entry>, newest: Boolean = false): List<String> {
+        val used = usage()
+        val byName = list.sortedBy { it.title.indexKey() }
+        return when {
+            used != null -> byName.sortedByDescending { used[it.pkg] ?: 0L }
+            newest ->
+                byName.sortedByDescending {
+                    runCatching { it.info.firstInstallTime }.getOrDefault(0L)
+                }
+            else -> byName
+        }.map { it.key }
+    }
+
+    fun arrange(by: Int) {
+        val personal = entries.values.filter { it.personal }
+        val order =
+            when (by) {
+                0 -> ranked(personal)
+                1 ->
+                    personal
+                        .sortedByDescending {
+                            runCatching { it.info.firstInstallTime }.getOrDefault(0L)
+                        }
+                        .map { it.key }
+                else -> personal.sortedBy { it.title.indexKey() }.map { it.key }
+            }
+        save(state.arrange(order))
+        desktop()
+        message("Ułożono ${order.size} aplikacji na ${state.visible.size} stronach")
     }
 
     fun launch(intent: Intent, fallback: String? = null) {

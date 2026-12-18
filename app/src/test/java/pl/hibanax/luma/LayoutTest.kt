@@ -15,9 +15,34 @@ class LayoutTest {
         assertEquals(4, start.tiles.count { it.page == DOCK })
         assertEquals(2, start.tiles.count { it.page == "one" && it.cards.isNotEmpty() })
         assertEquals(16, start.tiles.count { it.page == "one" && it.isApp })
-        assertEquals(2, start.pages.size)
+        // Every app has a place: 4 in the dock, 16 + 24 + 4 on three pages.
+        assertEquals(3, start.pages.size)
+        assertEquals(apps.toSet(), start.tiles.flatMap { it.apps }.toSet())
         assertSame(start, start.insert(Tile(apps = listOf("extra")), DOCK))
-        assertEquals(3, start.insert(Tile.card(Card.Calendar, 4, 6)).verified().pages.size)
+        assertEquals(4, start.insert(Tile.card(Card.Calendar, 4, 6)).verified().pages.size)
+    }
+
+    @Test
+    fun arrangeLaysEveryAppOutAgainAndKeepsDockFoldersAndWidgets() {
+        val icons = start.tiles.filter { it.isApp && it.page == "one" }
+        val folder = start.drop(icons[1].id, icons[0].page, icons[0].slot).verified()
+        val dock = folder.tiles.filter { it.page == DOCK }
+        val widgets = folder.tiles.filter { it.cards.isNotEmpty() }
+        val box = folder.tiles.single { it.folder != null }
+        val more = apps + (1..30).map { "0/extra.App$it" }
+        val order = more.reversed()
+        val s = folder.arrange(order).verified()
+        assertEquals(dock, s.tiles.filter { it.page == DOCK })
+        assertEquals(widgets, s.tiles.filter { it.cards.isNotEmpty() })
+        assertEquals(box, s.tiles.single { it.folder != null })
+        assertEquals(more.toSet(), s.tiles.flatMap { it.apps }.toSet())
+        // Page one first, in the order given, filling the cells the widgets and folder leave.
+        val first = s.tiles.filter { it.page == s.pages.first() && it.isApp }.sortedBy { it.slot }
+        val expected = order.filterNot { k -> dock.any { k in it.apps } || k in box.apps }
+        assertEquals(expected.take(first.size), first.map { it.apps.single() })
+        assertEquals(s.pages.first(), s.current)
+        // As many pages as needed, none empty.
+        assertTrue(s.pages.all { p -> s.tiles.any { it.page == p } })
     }
 
     @Test
@@ -108,7 +133,7 @@ class LayoutTest {
         assertEquals("zazolc gesla jazn", "Zażółć gęślą jaźń".indexKey())
         val p = Profile("work", "Praca", hidden = setOf("one"))
         val s = start.copy(profiles = start.profiles + p, active = p.id, until = 100)
-        assertEquals(start.pages.last(), s.current)
+        assertEquals(start.pages[1], s.current)
         assertEquals("one", s.expire(100).current)
     }
 

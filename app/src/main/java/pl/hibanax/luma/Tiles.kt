@@ -229,6 +229,26 @@ fun HomeActivity.TileView(tile: Tile, icon: Dp, maxWidth: Dp, maxHeight: Dp) {
                     onLongClick = ::menu,
                 )
                 .semantics(mergeDescendants = true) { contentDescription = desc }
+    // Held, then moved: the icon is picked up and follows the finger, also to other pages.
+    val lift = LocalLift.current
+    val place = remember { arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(1) }
+    val current by rememberUpdatedState(tile)
+    val hold =
+        if (lift == null || tile.page == TODAY || provider != null) Modifier
+        else
+            Modifier.liftOnHold(
+                coords = { place[0] },
+                enabled = { !editing && layer == null },
+                onStill = {
+                    if (layer?.screen == Screen.Menu) back()
+                    editing = true
+                },
+                onLift = { at ->
+                    if (layer?.screen == Screen.Menu) back()
+                    editing = true
+                    lift.start(current, at)
+                },
+            )
     val stack =
         if (tile.cards.size <= 1 || editing) Modifier
         else
@@ -250,8 +270,12 @@ fun HomeActivity.TileView(tile: Tile, icon: Dp, maxWidth: Dp, maxHeight: Dp) {
             }
     Box(
         Modifier.fillMaxSize()
-            .onGloballyPositioned { bounds = it.boundsInWindow() }
+            .onGloballyPositioned {
+                bounds = it.boundsInWindow()
+                place[0] = it
+            }
             .then(stack)
+            .then(hold)
             .then(events),
         // R01: a labelled icon or widget starts at the top of its cell, the spare
         // height of the row stays under the label.

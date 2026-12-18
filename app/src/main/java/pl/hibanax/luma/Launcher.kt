@@ -70,8 +70,29 @@ fun HomeActivity.Launcher() {
     val scheme =
         if (dark) darkColorScheme(primary = Sky) else lightColorScheme(primary = Color(0xff6042c5))
     Clock()
+    val lift = remember { Lift() }
     MaterialTheme(colorScheme = scheme) {
-        BoxWithConstraints(Modifier.fillMaxSize().background(Color(0xff1a1933))) {
+        CompositionLocalProvider(LocalLift provides lift) {
+        BoxWithConstraints(
+            Modifier.fillMaxSize()
+                .background(Color(0xff1a1933))
+                .pointerInput(lift) {
+                    // Follows a lifted icon above everything: overlays may close under the finger.
+                    awaitPointerEventScope {
+                        while (true) {
+                            val e = awaitPointerEvent(PointerEventPass.Initial)
+                            if (lift.tile == null) continue
+                            e.changes.forEach { it.consume() }
+                            val c = e.changes.firstOrNull { it.pressed }
+                            if (c != null) lift.point = c.position
+                            else {
+                                lift.tile = null
+                                lift.dropped++
+                            }
+                        }
+                    }
+                }
+        ) {
             val size = IntSize(constraints.maxWidth, constraints.maxHeight)
             val image by
                 produceState<Backdrop?>(null, paper, size) {
@@ -162,7 +183,14 @@ fun HomeActivity.Launcher() {
                         overlay != null &&
                             overlay !in sliding &&
                             overlay !in
-                                listOf(Screen.Look, Screen.Glass, Screen.PickColor, Screen.Editor, Screen.IslandFit)
+                                listOf(
+                                    Screen.Look,
+                                    Screen.Glass,
+                                    Screen.PickColor,
+                                    Screen.Editor,
+                                    Screen.IslandFit,
+                                    Screen.Menu,
+                                )
                     val radius = with(LocalDensity.current) { 13.dp.toPx() }
                     Box(
                         Modifier.fillMaxSize()
@@ -264,6 +292,82 @@ fun HomeActivity.Launcher() {
         }
     }
 }
+    }
+
+/**
+ * An icon picked up by a long hold, on the desktop or in a folder. The launcher's root follows the
+ * finger from then on, so closing the menu or the folder does not lose the gesture; the desktop
+ * pages turn it into their drag and drop.
+ */
+@Stable
+class Lift {
+    var tile by mutableStateOf<Tile?>(null)
+    var point by mutableStateOf(Offset.Zero)
+    var dropped by mutableIntStateOf(0)
+
+    fun start(t: Tile, at: Offset) {
+        point = at
+        tile = t
+    }
+}
+
+val LocalLift = staticCompositionLocalOf<Lift?> { null }
+
+/**
+ * A press held past the long-press time and then moved lifts the item: [onLift] gets the finger in
+ * window coordinates. Held still for 2 s, [onStill] runs (the desktop enters edit mode). Let go
+ * after a hold without moving, [onRelease] runs.
+ */
+fun Modifier.liftOnHold(
+    coords: () -> androidx.compose.ui.layout.LayoutCoordinates?,
+    enabled: () -> Boolean,
+    onStill: () -> Unit,
+    onRelease: (() -> Unit)? = null,
+    onLift: (Offset) -> Unit,
+) =
+    pointerInput(Unit) {
+        awaitEachGesture {
+            val down = awaitFirstDown(requireUnconsumed = false)
+            if (!enabled()) return@awaitEachGesture
+            val slop = viewConfiguration.touchSlop
+            val press = viewConfiguration.longPressTimeoutMillis
+            var waited = 0L
+            var still = false
+            while (true) {
+                val held = waited >= press
+                val limit = if (!held) press else if (!still) 2000L else -1L
+                // Read before the clickable: after its long press it consumes every move.
+                val e =
+                    if (limit < 0) awaitPointerEvent(PointerEventPass.Initial)
+                    else
+                        withTimeoutOrNull(maxOf(1L, limit - waited)) {
+                            awaitPointerEvent(PointerEventPass.Initial)
+                        }
+                if (e == null) {
+                    waited = limit
+                    if (waited >= 2000L && !still) {
+                        still = true
+                        onStill()
+                    }
+                    continue
+                }
+                val c = e.changes.firstOrNull { it.id == down.id } ?: return@awaitEachGesture
+                if (!c.pressed) {
+                    if (maxOf(waited, c.uptimeMillis - down.uptimeMillis) >= press) onRelease?.invoke()
+                    return@awaitEachGesture
+                }
+                if (c.isConsumed) return@awaitEachGesture
+                waited = maxOf(waited, c.uptimeMillis - down.uptimeMillis)
+                if ((c.position - down.position).getDistance() <= slop) continue
+                // Moved before the hold: an ordinary scroll or swipe.
+                if (waited < press) return@awaitEachGesture
+                val at = coords()?.takeIf { it.isAttached } ?: return@awaitEachGesture
+                c.consume()
+                onLift(at.localToWindow(c.position))
+                return@awaitEachGesture
+            }
+        }
+    }
 
 /** False while a pager page is entirely off screen: its clocks stop ticking. */
 val LocalOnScreen = compositionLocalOf { true }
@@ -347,6 +451,7 @@ private fun HomeActivity.Overlay(p: Layer) {
         Screen.Stack -> StackEditor(p.key)
         Screen.Remove -> RemoveTile(p.key)
         Screen.IslandFit -> IslandFitSheet()
+        Screen.Arrange -> ArrangeSheet()
     }
 }
 
@@ -393,16 +498,19 @@ private fun HomeActivity.DesktopPages(pages: List<String>) {
             }
     }
     val drag = move
+    // Held near a side of the screen, a dragged icon turns the page. The band is wide enough to
+    // reach without touching the system back gesture at the very edge.
+    val screenWidth = LocalDisplay.current.width
     val edge =
         when {
             drag == null -> 0
-            drag.point.x < grid.left + grid.width * .04f -> -1
-            drag.point.x > grid.right - grid.width * .04f -> 1
+            drag.point.x < screenWidth * .11f -> -1
+            drag.point.x > screenWidth * .89f -> 1
             else -> 0
         }
     LaunchedEffect(edge, pager.currentPage) {
         if (edge != 0 && move != null) {
-            delay(550)
+            delay(480)
             val new = pager.currentPage + edge
             if (new in 1..pages.size) pager.scrollToPage(new)
         }
@@ -428,6 +536,29 @@ private fun HomeActivity.DesktopPages(pages: List<String>) {
         val anchor = move?.anchor ?: 0
         if (x < anchor % 4 || y < anchor / 4) return null
         return Target(if (bar) DOCK else pages[pager.currentPage - 1], y * 4 + x - anchor)
+    }
+    fun finish() {
+        val old = move ?: return
+        val to = hit(old.point)
+        val result = if (to == null) state else state.drop(old.tile.id, to.page, to.slot)
+        if (result == state) stop()
+        else {
+            move = null
+            save(result.select(pages.getOrNull(pager.currentPage - 1) ?: state.current))
+        }
+    }
+    // An icon lifted by a long hold (here or from a folder) becomes this page's drag.
+    val lift = LocalLift.current
+    if (lift != null) {
+        LaunchedEffect(lift.tile) {
+            val t = lift.tile ?: return@LaunchedEffect
+            val at = hit(lift.point)
+            val anchor = if (at != null && at.page == t.page) (at.slot - t.slot).coerceAtLeast(0) else 0
+            move = Moving(t, lift.point, pager.currentPage, anchor)
+            snapshotFlow { lift.point }.collect { p -> move = move?.copy(point = p) }
+        }
+        val drops = lift.dropped
+        LaunchedEffect(drops) { if (drops > 0) finish() }
     }
     val density = LocalDensity.current
     // System bars and the camera cut-out, without the keyboard: the search keyboard must not
@@ -498,22 +629,7 @@ private fun HomeActivity.DesktopPages(pages: List<String>) {
                             move = Moving(from, point, pager.currentPage, target!!.slot - from.slot)
                     },
                     onDragCancel = { stop() },
-                    onDragEnd = {
-                        move?.let { old ->
-                            val to = hit(old.point)
-                            val result =
-                                if (to == null) state else state.drop(old.tile.id, to.page, to.slot)
-                            if (result == state) stop()
-                            else {
-                                move = null
-                                save(
-                                    result.select(
-                                        pages.getOrNull(pager.currentPage - 1) ?: state.current
-                                    )
-                                )
-                            }
-                        }
-                    },
+                    onDragEnd = { finish() },
                 ) { e, _ ->
                     if (move != null) {
                         e.consume()
@@ -567,6 +683,18 @@ private fun HomeActivity.DesktopPages(pages: List<String>) {
             val gs = if (m.landscape) m.gridWidth else minOf(w * .927f, maxWidth)
             val items = state.tiles
             val target = drag?.let { hit(it.point) }
+            // Editing: the grid shrinks from its bottom edge so the Edit and Done buttons above
+            // never cover the first row of icons or widgets.
+            val clear = safeTop + 52.dp + 6.dp
+            val gridHeight = m.gridBottom - m.gridTop
+            val squeeze by
+                animateFloatAsState(
+                    if (editing && clear > m.gridTop && gridHeight > 0.dp)
+                        ((m.gridBottom - clear) / gridHeight).coerceIn(.7f, 1f)
+                    else 1f,
+                    spring(dampingRatio = .86f, stiffness = 380f),
+                    label = "Edycja",
+                )
             // The pager takes a gesture only after twice the usual sideways move, so a pull down
             // that drifts a little to the side still opens notifications or controls. Pages
             // get the usual configuration back for their own taps and scrolls.
@@ -632,6 +760,11 @@ private fun HomeActivity.DesktopPages(pages: List<String>) {
                             BoxWithConstraints(
                                 Modifier.width(if (m.landscape && !fold) minOf(gs, w) else gs)
                                     .fillMaxHeight()
+                                    .graphicsLayer {
+                                        scaleX = squeeze
+                                        scaleY = squeeze
+                                        transformOrigin = TransformOrigin(.5f, 1f)
+                                    }
                                     .onGloballyPositioned {
                                         if (pager.currentPage == n) grid = it.boundsInRoot()
                                     }
@@ -810,7 +943,6 @@ private fun HomeActivity.DesktopPages(pages: List<String>) {
             if (loading && entries.isEmpty())
                 CircularProgressIndicator(Modifier.align(Alignment.Center), color = White)
         }
-        if (!rescue) Island(with(density) { frameTop.toDp() })
         if (drag != null)
             Box(
                 Modifier.offset {
@@ -851,22 +983,6 @@ private fun HomeActivity.Corners(top: Dp, height: Dp) {
                 .clickable(role = Role.Button) { open(Screen.Tools) }
                 .semantics { contentDescription = "Narzędzia" }
         )
-    }
-}
-
-/**
- * The resting island sits on the front camera, in the status bar row as in R01. Android keeps
- * touches on the status bar for itself, so the touch area continues below the bar.
- */
-@Composable
-private fun HomeActivity.Island(safeTop: Dp) {
-    BoxWithConstraints(Modifier.fillMaxSize()) {
-        val frame = islandFrame(safeTop, maxHeight, island)
-        val main = capsuleWidth()
-        val reach = maxOf(frame.height, safeTop - frame.top + 24.dp)
-        Box(Modifier.offset(x = frame.x - main / 2, y = frame.top)) {
-            Capsule(main, frame.height, reach)
-        }
     }
 }
 

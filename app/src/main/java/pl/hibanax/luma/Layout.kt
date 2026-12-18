@@ -405,13 +405,44 @@ data class Layout(
                 Tile.card(Card.Calendar, page = TODAY, slot = 2),
                 Tile.card(Card.Clock, 4, 2, TODAY, 8),
             )
+        // Every app gets a place: as many pages as the apps need, in the order given.
         return copy(tiles = starter + dock, initialized = true, known = keys.toSet())
             .let { first ->
-                ordered.drop(4).take(40).fold(first) { s, key ->
-                    s.insert(Tile(apps = listOf(key)), s.pages.last())
+                ordered.drop(4).fold(first) { s, key ->
+                    if (s.pages.size >= 256) s
+                    else s.insert(Tile(apps = listOf(key)), s.pages.last())
                 }
             }
             .select(pages.first())
+    }
+
+    /**
+     * Lays the single app icons out again in [order], from the first page on. The dock, folders,
+     * widgets and the Today view stay; pages left empty are removed, new ones added as needed.
+     */
+    fun arrange(order: List<String>): Layout {
+        val fixed = tiles.filter { it.page == DOCK || it.page == TODAY || !it.isApp }
+        val placed = fixed.flatMapTo(mutableSetOf()) { it.apps }
+        var result = pages.fold(copy(tiles = fixed)) { s, page -> s.withoutPage(page) }
+        val start = result.visible.first()
+        val queue = ArrayDeque(order.distinct().filterNot { it in placed })
+        val added = mutableListOf<Tile>()
+        for (page in result.visible) for (slot in 0 until 24) {
+            if (queue.isEmpty()) break
+            if (result.free(Tile(page = page, slot = slot)))
+                added += Tile(page = page, slot = slot, apps = listOf(queue.removeFirst()))
+        }
+        result = result.copy(tiles = result.tiles + added)
+        while (queue.isNotEmpty() && result.pages.size < 256) {
+            result = result.addPage()
+            val page = result.pages.last()
+            val batch =
+                (0 until minOf(24, queue.size)).map {
+                    Tile(page = page, slot = it, apps = listOf(queue.removeFirst()))
+                }
+            result = result.copy(tiles = result.tiles + batch)
+        }
+        return result.select(start)
     }
 
     fun detachWidget(widgetId: Int): Layout =

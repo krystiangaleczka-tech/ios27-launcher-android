@@ -27,6 +27,45 @@ import kotlin.math.*
 import kotlinx.coroutines.launch
 
 @Composable
+fun HomeActivity.ArrangeSheet() {
+    // Usage access is granted in system settings; read it again when the sheet comes back.
+    var used by remember { mutableStateOf(usage() != null) }
+    val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+    DisposableEffect(owner) {
+        val watch =
+            androidx.lifecycle.LifecycleEventObserver { _, e ->
+                if (e == androidx.lifecycle.Lifecycle.Event.ON_RESUME) used = usage() != null
+            }
+        owner.lifecycle.addObserver(watch)
+        onDispose { owner.lifecycle.removeObserver(watch) }
+    }
+    Sheet("Ułóż aplikacje", max = .62f) {
+        Note(
+            "Dock, foldery i widżety zostają na miejscu. Pozostałe ikony trafią na kolejne strony, od pierwszej, tyle stron, ile trzeba."
+        )
+        Option(
+            "Najczęściej używane",
+            if (used) "Z ostatnich 30 dni" else "Wymaga dostępu do danych o użyciu",
+            Icons.Rounded.Star,
+        ) {
+            if (used) arrange(0)
+            else {
+                message("Włącz Luma na liście, potem wróć tutaj")
+                launch(
+                    Intent(Settings.ACTION_USAGE_ACCESS_SETTINGS)
+                        .setData(android.net.Uri.parse("package:$packageName")),
+                    Settings.ACTION_USAGE_ACCESS_SETTINGS,
+                )
+            }
+        }
+        Option("Najnowsze instalacje", "Ostatnio zainstalowane na początku", Icons.Rounded.Add) {
+            arrange(1)
+        }
+        Option("Alfabetycznie", "Od A do Z", Icons.AutoMirrored.Rounded.List) { arrange(2) }
+    }
+}
+
+@Composable
 fun HomeActivity.SettingsSheet() {
     Sheet("Luma") {
         Section(if (isHome) "Ekran główny" else "Tryb podglądu")
@@ -41,6 +80,13 @@ fun HomeActivity.SettingsSheet() {
             onClick = ::requestHome,
         )
         Option(
+            "Ułóż aplikacje od nowa",
+            "Wszystkie aplikacje na stronach, według użycia lub instalacji",
+            Icons.Rounded.Refresh,
+        ) {
+            open(Screen.Arrange)
+        }
+        Option(
             "Nowe aplikacje na pulpicie",
             "Wyłącz, aby dodawać je tylko do biblioteki",
             checked = state.autoAdd,
@@ -53,9 +99,6 @@ fun HomeActivity.SettingsSheet() {
             open(Screen.Glass)
         }
         Option("Tapety i blokada", icon = Icons.Rounded.Lock) { open(Screen.Wallpapers) }
-        Option("Wyspa nad aparatem", "Dopasuj położenie i rozmiar do obiektywu") {
-            open(Screen.IslandFit)
-        }
         Option(
             "Tryb poziomy",
             "Pulpit obraca się razem z telefonem. Domyślnie zostaje w pionie.",

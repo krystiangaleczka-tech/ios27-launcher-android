@@ -13,6 +13,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.*
 import androidx.compose.ui.draw.*
 import androidx.compose.ui.graphics.*
+import androidx.compose.ui.layout.onGloballyPositioned
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.font.*
 import androidx.compose.ui.text.style.*
@@ -310,13 +311,52 @@ fun HomeActivity.Folder(key: String) {
                                 Box(Modifier.weight(1f)) {
                                     if (appKey != null) {
                                         val app = entries[appKey]
+                                        val lift = LocalLift.current
+                                        val place = remember {
+                                            arrayOfNulls<androidx.compose.ui.layout.LayoutCoordinates>(1)
+                                        }
                                         Column(
                                             Modifier.fillMaxWidth()
+                                                .onGloballyPositioned { place[0] = it }
+                                                .then(
+                                                    if (lift == null) Modifier
+                                                    else
+                                                        // Held and moved: out of the folder, onto
+                                                        // the desktop under the finger.
+                                                        Modifier.liftOnHold(
+                                                            coords = { place[0] },
+                                                            enabled = { true },
+                                                            onStill = {},
+                                                            // The options open on release: they
+                                                            // replace the folder, and with it the
+                                                            // icon under a finger still down.
+                                                            onRelease = {
+                                                                open(Screen.Menu, f.id, appKey)
+                                                            },
+                                                            onLift = { at ->
+                                                                val next = state.extract(f, appKey)
+                                                                val out =
+                                                                    next.tiles.find {
+                                                                        it.isApp &&
+                                                                            it.apps == listOf(appKey)
+                                                                    }
+                                                                if (out != null) {
+                                                                    save(next)
+                                                                    desktop()
+                                                                    editing = true
+                                                                    lift.start(out, at)
+                                                                }
+                                                            },
+                                                        )
+                                                )
                                                 .combinedClickable(
                                                     onClick = { launchApp(appKey) },
-                                                    onLongClick = {
-                                                        open(Screen.Menu, f.id, appKey)
-                                                    },
+                                                    onLongClick =
+                                                        if (lift == null) {
+                                                            { open(Screen.Menu, f.id, appKey) }
+                                                        } else {
+                                                            {}
+                                                        },
                                                 )
                                                 .semantics {
                                                     contentDescription = app?.name ?: "Niedostępna"

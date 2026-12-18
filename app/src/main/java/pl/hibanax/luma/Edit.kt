@@ -14,6 +14,8 @@ import androidx.compose.ui.draw.*
 import androidx.compose.ui.geometry.*
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
+import androidx.compose.ui.layout.layout
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.*
 import androidx.compose.ui.semantics.*
@@ -165,51 +167,61 @@ fun HomeActivity.TileMenu(p: Layer) {
     val canAdd = tile == null && state.tiles.none { key in it.apps }
     val dim = LocalDim.current
     val density = LocalDensity.current
-    BoxWithConstraints(
+    val safeTop = WindowInsets.safeDrawing.getTop(density)
+    val safeBottom = WindowInsets.safeDrawing.getBottom(density)
+    // A bubble beside the pressed icon, as on iOS: the desktop stays sharp, a tap outside closes.
+    Box(
         Modifier.fillMaxSize()
-            .background(Color.Black.copy(.24f))
+            .background(Color.Black.copy(.12f))
             .clickable(interactionSource = null, indication = null, onClick = ::back)
-            .safeDrawingPadding()
-            .padding(12.dp)
+            .semantics { contentDescription = "Zamknij" }
     ) {
-        val width = minOf(maxWidth, 322.dp)
-        val center = with(density) { p.at.x.toDp() }
-        val margin = with(density) { (if (above) display.height - p.at.y else p.at.y).toDp() }
-        val space = if (fromGrid) margin.coerceIn(0.dp, maxHeight * .47f) else 0.dp
         Column(
-            Modifier.align(
-                    if (!fromGrid) Alignment.Center
-                    else if (above) Alignment.BottomStart else Alignment.TopStart
-                )
-                .offset(
-                    x =
-                        if (fromGrid) (center - width / 2).coerceIn(0.dp, maxWidth - width)
-                        else 0.dp,
-                    y = if (above) -space else space,
-                )
-                .width(width)
-                .heightIn(max = maxHeight - space)
+            Modifier.layout { measurable, constraints ->
+                    val margin = 12.dp.roundToPx()
+                    val width = minOf(constraints.maxWidth - margin * 2, 264.dp.roundToPx())
+                    val gap = 44.dp.roundToPx()
+                    val top = safeTop + margin
+                    val bottom = constraints.maxHeight - safeBottom - margin
+                    val room =
+                        when {
+                            !fromGrid -> bottom - top
+                            above -> p.at.y.toInt() - gap - top
+                            else -> bottom - p.at.y.toInt() - gap
+                        }.coerceAtLeast(140.dp.roundToPx())
+                    val box = measurable.measure(Constraints(width, width, 0, room))
+                    layout(constraints.maxWidth, constraints.maxHeight) {
+                        val x =
+                            if (fromGrid)
+                                (p.at.x.toInt() - width / 2).coerceIn(
+                                    margin,
+                                    constraints.maxWidth - width - margin,
+                                )
+                            else (constraints.maxWidth - width) / 2
+                        val y =
+                            when {
+                                !fromGrid -> (constraints.maxHeight - box.height) / 2
+                                above -> p.at.y.toInt() - gap - box.height
+                                else -> p.at.y.toInt() + gap
+                            }.coerceIn(top, maxOf(top, bottom - box.height))
+                        box.place(x, y)
+                    }
+                }
                 .glass(strength = .76f, dark = dim, depth = 12.dp)
                 .verticalScroll(rememberScrollState())
                 .clickable(interactionSource = null, indication = null) {}
-                .padding(13.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp),
+                .padding(horizontal = 10.dp, vertical = 9.dp),
+            verticalArrangement = Arrangement.spacedBy(2.dp),
         ) {
             CompositionLocalProvider(LocalContentColor provides if (dim) White else Ink) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(12.dp),
-                ) {
-                    if (app != null && (tile?.folder == null || inFolder)) AppArt(app, 52.dp)
-                    Text(
-                        title,
-                        Modifier.weight(1f),
-                        fontSize = 18.sp,
-                        fontWeight = FontWeight.Bold,
-                        maxLines = 2,
-                    )
-                    Round(Icons.Rounded.Close, "Zamknij", ::back)
-                }
+                Text(
+                    title,
+                    Modifier.padding(horizontal = 6.dp, vertical = 4.dp),
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis,
+                )
                 if (inFolder) {
                     Option("Wyjmij na pulpit") {
                         save(state.extract(tile, key))

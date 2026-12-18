@@ -289,7 +289,11 @@ class HomeTest {
             val out = home.state.tiles.single { it.apps == icons[0].apps }
             assertEquals(icons[0].slot, out.slot)
             assertEquals(icons[0].page, out.page)
-            assertEquals(icons[1].apps, home.state.tiles.single { it.folder != null }.apps)
+            // The folder kept one app, so it turned back into that app's icon in its place.
+            assertTrue(home.state.tiles.none { it.folder != null })
+            val left = home.state.tiles.single { it.apps == icons[1].apps }
+            assertTrue(left.isApp)
+            assertEquals(icons[1].slot, left.slot)
         }
     }
 

@@ -351,6 +351,44 @@ data class Layout(
         return if (back.fits()) replace(dest).replace(back) else this
     }
 
+    /**
+     * Moves [id] to [slot] on [page], as on iOS: when an icon is in the way, it and the icons
+     * after it shift one cell on in reading order (past widgets) up to the first gap. On a full
+     * page the last one goes to the next page with room, or to a new page. Larger tiles only
+     * move to a free place or swap with a tile of their size.
+     */
+    fun place(id: String, page: String, slot: Int): Layout {
+        val src = tiles.find { it.id == id } ?: return this
+        val dest = src.copy(page = page, slot = slot)
+        if (page !in pages && page != DOCK || !dest.fits()) return this
+        if (free(dest)) return replace(dest)
+        fun small(t: Tile) = t.w == 1 && t.h == 1 && t.apps.isNotEmpty()
+        if (!small(src)) return drop(id, page, slot, combine = false)
+        var result = remove(src)
+        if (result.tiles.none { it.overlaps(dest) && small(it) }) return this
+        var carry = src
+        for (cell in slot until if (page == DOCK) 4 else 24) {
+            val spot = carry.copy(page = page, slot = cell)
+            val there = result.tiles.filter { it.overlaps(spot) }
+            when {
+                there.isEmpty() ->
+                    return if (spot.fits()) result.copy(tiles = result.tiles + spot) else this
+                there.size == 1 && small(there[0]) -> {
+                    if (!spot.fits()) return this
+                    result = result.copy(tiles = result.tiles - there[0] + spot)
+                    carry = there[0]
+                }
+            }
+        }
+        if (page == DOCK) return this
+        val after = result.visible.dropWhile { it != page }.drop(1)
+        val room = after.firstNotNullOfOrNull { result.firstFree(carry, it) }
+        if (room != null) return result.copy(tiles = result.tiles + room)
+        if (result.pages.size >= 256) return this
+        val next = result.addPage().select(result.current)
+        return next.copy(tiles = next.tiles + carry.copy(page = next.pages.last(), slot = 0))
+    }
+
     fun separate(id: String, position: Int): Layout {
         val tile = tiles.find { it.id == id } ?: return this
         if (tile.cards.size < 2 || position !in tile.cards.indices) return this
@@ -376,7 +414,10 @@ data class Layout(
     fun extract(folder: Tile, key: String): Layout {
         if (key !in folder.apps || folder.folder == null) return this
         val rest = folder.apps - key
-        val base = if (rest.isEmpty()) remove(folder) else replace(folder.copy(apps = rest))
+        // A folder left with one app turns back into that app's icon.
+        val base =
+            if (rest.isEmpty()) remove(folder)
+            else replace(folder.copy(apps = rest, folder = folder.folder.takeIf { rest.size > 1 }))
         return base.insert(Tile(apps = listOf(key)), folder.page)
     }
 
@@ -392,7 +433,13 @@ data class Layout(
                             else s.insert(Tile(apps = listOf(key)), s.visible.last(), true)
                         }
                 else this
-            return changed.copy(known = known + keys)
+            return changed.copy(
+                known = known + keys,
+                tiles =
+                    changed.tiles.map {
+                        if (it.folder != null && it.apps.size == 1) it.copy(folder = null) else it
+                    },
+            )
         }
         val ordered = (favorites.filter { it in keys } + keys).distinct()
         val dock =

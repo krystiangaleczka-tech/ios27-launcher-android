@@ -23,6 +23,54 @@ class LayoutTest {
     }
 
     @Test
+    fun placeShiftsIconsOnUpToTheFirstGapAndPastWidgets() {
+        // Page one: clock and calendar widgets on rows 0–1, apps on slots 8..23.
+        fun app(s: Layout, slot: Int, page: String = "one") =
+            s.tiles.single { it.page == page && it.slot == slot }.apps.single()
+        val gap = start.remove(start.tiles.single { it.page == "one" && it.slot == 13 })
+        val moving = gap.tiles.single { it.page == "one" && it.slot == 20 }
+        val before = (8..12).map { app(gap, it) }
+        val s = gap.place(moving.id, "one", 9).verified()
+        assertEquals(moving.apps.single(), app(s, 9))
+        // 9..12 moved one on into the gap at 13; 8 and everything after 13 stayed.
+        assertEquals(before[0], app(s, 8))
+        assertEquals(before.drop(1), (10..13).map { app(s, it) })
+        assertTrue(s.tiles.none { it.page == "one" && it.slot == 20 })
+        // On a full page the last icon moves on.
+        val full = start.tiles.single { it.page == "one" && it.slot == 23 }
+        val two = start.pages[1]
+        val fromTwo = start.tiles.single { it.page == two && it.slot == 0 }
+        val t = start.place(fromTwo.id, "one", 23).verified()
+        assertEquals(fromTwo.apps, t.tiles.single { it.page == "one" && it.slot == 23 }.apps)
+        // The full page pushed its last icon to the next page with room.
+        assertTrue(t.tiles.any { it.apps == full.apps && it.page != "one" })
+        assertEquals(apps.toSet(), t.tiles.flatMap { it.apps }.toSet())
+        // In the dock: the icons shift, a full dock refuses.
+        val d0 = start.tiles.single { it.page == DOCK && it.slot == 0 }
+        val freeDock = start.remove(start.tiles.single { it.page == DOCK && it.slot == 3 })
+        val u = freeDock.place(moving.id, DOCK, 0).verified()
+        assertEquals(moving.apps, u.tiles.single { it.page == DOCK && it.slot == 0 }.apps)
+        assertEquals(d0.apps, u.tiles.single { it.page == DOCK && it.slot == 1 }.apps)
+        assertSame(start, start.place(moving.id, DOCK, 0))
+        // Its own cell changes nothing that matters.
+        assertEquals(start.tiles.toSet(), start.place(moving.id, "one", 20).tiles.toSet())
+    }
+
+    @Test
+    fun folderWithOneAppLeftBecomesThatAppsIcon() {
+        val icons = start.tiles.filter { it.isApp && it.page == "one" }
+        val s = start.drop(icons[1].id, icons[0].page, icons[0].slot).verified()
+        val folder = s.tiles.single { it.folder != null }
+        val out = s.extract(folder, icons[1].apps.single()).verified()
+        val left = out.tiles.single { it.id == folder.id }
+        assertTrue(left.isApp)
+        assertEquals(icons[0].apps, left.apps)
+        // Older layouts with such a folder are cleaned up on the next refresh.
+        val old = s.replace(folder.copy(apps = icons[0].apps))
+        assertTrue(old.reconcile(apps, emptyList()).tiles.single { it.id == folder.id }.isApp)
+    }
+
+    @Test
     fun fillPutsOnlyAppsWithoutAPlaceOntoTheNewPageAndBeyond() {
         val gone = start.tiles.filter { it.isApp && it.page != DOCK }.take(30)
         val trimmed = gone.fold(start) { s, t -> s.remove(t) }

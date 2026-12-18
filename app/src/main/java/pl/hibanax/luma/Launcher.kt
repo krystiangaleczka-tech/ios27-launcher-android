@@ -457,7 +457,8 @@ private fun HomeActivity.Overlay(p: Layer) {
 
 private data class Moving(val tile: Tile, val point: Offset, val start: Int, val anchor: Int)
 
-private data class Target(val page: String, val slot: Int)
+/** A cell under the finger; [center] when over the middle of it (a folder, not a shift). */
+private data class Target(val page: String, val slot: Int, val center: Boolean = false)
 
 @Composable
 private fun HomeActivity.Desktop() {
@@ -529,18 +530,27 @@ private fun HomeActivity.DesktopPages(pages: List<String>) {
         val fold = !bar && folded(pages[pager.currentPage - 1])
         val cols = if (fold) 8 else 4
         val rows = if (fold) 3 else 6
-        val vx = ((p.x - frame.left) / frame.width * cols).toInt().coerceIn(0, cols - 1)
-        val vy = if (bar) 0 else ((p.y - frame.top) / frame.height * rows).toInt().coerceIn(0, rows - 1)
+        val fx = (p.x - frame.left) / frame.width * cols
+        val fy = if (bar) .5f else (p.y - frame.top) / frame.height * rows
+        val vx = fx.toInt().coerceIn(0, cols - 1)
+        val vy = fy.toInt().coerceIn(0, rows - 1)
+        val center = abs(fx - vx - .5f) < .27f && abs(fy - vy - .5f) < .3f
         val x = vx % 4
         val y = vy + 3 * (vx / 4)
         val anchor = move?.anchor ?: 0
         if (x < anchor % 4 || y < anchor / 4) return null
-        return Target(if (bar) DOCK else pages[pager.currentPage - 1], y * 4 + x - anchor)
+        return Target(if (bar) DOCK else pages[pager.currentPage - 1], y * 4 + x - anchor, center)
     }
     fun finish() {
         val old = move ?: return
         val to = hit(old.point)
-        val result = if (to == null) state else state.drop(old.tile.id, to.page, to.slot)
+        // Over the middle of an icon: a folder. Elsewhere: the icons make room.
+        val result =
+            when {
+                to == null -> state
+                to.center -> state.drop(old.tile.id, to.page, to.slot)
+                else -> state.place(old.tile.id, to.page, to.slot)
+            }
         if (result == state) stop()
         else {
             move = null
@@ -681,8 +691,14 @@ private fun HomeActivity.DesktopPages(pages: List<String>) {
             val icon = m.icon
             val fullHeight = maxHeight
             val gs = if (m.landscape) m.gridWidth else minOf(w * .927f, maxWidth)
-            val items = state.tiles
             val target = drag?.let { hit(it.point) }
+            // While an icon is held between others, they already stand where the drop puts them.
+            val preview =
+                remember(drag?.tile?.id, target, state) {
+                    if (drag == null || target == null || target.center) null
+                    else state.place(drag.tile.id, target.page, target.slot).takeIf { it != state }
+                }
+            val items = (preview ?: state).tiles
             // Editing: the grid shrinks from its bottom edge so the Edit and Done buttons above
             // never cover the first row of icons or widgets.
             val clear = safeTop + 52.dp + 6.dp
@@ -776,7 +792,7 @@ private fun HomeActivity.DesktopPages(pages: List<String>) {
                                 fun at(column: Int, row: Int) =
                                     if (fold) DpOffset(cw * (column + 4 * (row / 3)), ch * (row % 3))
                                     else DpOffset(cw * column, ch * row)
-                                if (target?.page == key) {
+                                if (target?.page == key && preview == null) {
                                     val o = at(target.slot % 4, target.slot / 4)
                                     Box(
                                         Modifier.offset(o.x, o.y)
@@ -790,10 +806,13 @@ private fun HomeActivity.DesktopPages(pages: List<String>) {
                                     .forEach { tile ->
                                         key(tile.id) {
                                             val o = at(tile.column, tile.row)
+                                            // Icons glide to the places a held icon makes.
+                                            val ox by animateDpAsState(o.x, spring(.82f, 520f), label = "x")
+                                            val oy by animateDpAsState(o.y, spring(.82f, 520f), label = "y")
                                             Box(
-                                                Modifier.offset(o.x, o.y)
+                                                Modifier.offset { IntOffset(ox.roundToPx(), oy.roundToPx()) }
                                                     .size(cw * tile.w, ch * tile.h)
-                                                    .alpha(if (drag?.tile == tile) .2f else 1f)
+                                                    .alpha(if (drag?.tile?.id == tile.id) .2f else 1f)
                                             ) {
                                                 TileView(
                                                     tile,
@@ -917,7 +936,7 @@ private fun HomeActivity.DesktopPages(pages: List<String>) {
                             Box(
                                 Modifier.weight(1f)
                                     .fillMaxHeight()
-                                    .alpha(if (drag != null && drag.tile == item) .18f else 1f),
+                                    .alpha(if (drag != null && drag.tile.id == item?.id) .18f else 1f),
                                 contentAlignment = Alignment.Center,
                             ) {
                                 if (target == Target(DOCK, slot))
@@ -945,19 +964,21 @@ private fun HomeActivity.DesktopPages(pages: List<String>) {
         }
         if (drag != null)
             Box(
-                Modifier.offset {
+                // From the window's corner, under the finger (the surface centres its children).
+                Modifier.align(Alignment.TopStart)
+                    .offset {
                         IntOffset(
-                            drag.point.x.toInt() - 38.dp.roundToPx(),
-                            drag.point.y.toInt() - 55.dp.roundToPx(),
+                            drag.point.x.toInt() - 34.dp.roundToPx(),
+                            drag.point.y.toInt() - 44.dp.roundToPx(),
                         )
                     }
-                    .size(76.dp)
+                    .size(68.dp)
                     .graphicsLayer {
                         scaleX = 1.07f
                         scaleY = 1.07f
                     }
             ) {
-                TileArt(drag.tile, 76.dp)
+                TileArt(drag.tile, 68.dp)
             }
     }
 }

@@ -144,9 +144,16 @@ fun HomeActivity.Launcher() {
                         enter = EnterTransition.None,
                         exit =
                             if (slides)
-                                slideOutVertically(tween(280, easing = FastOutSlowInEasing)) {
+                                // Critically damped like an iOS sheet: quick, no bounce on the way out.
+                                slideOutVertically(
+                                    spring(
+                                        dampingRatio = 1f,
+                                        stiffness = 420f,
+                                        visibilityThreshold = IntOffset.VisibilityThreshold,
+                                    )
+                                ) {
                                     -it
-                                } + fadeOut(tween(280))
+                                } + fadeOut(tween(300, delayMillis = 60))
                             else ExitTransition.None,
                     ) {
                         val panel = current ?: last[0] ?: return@AnimatedVisibility
@@ -158,7 +165,8 @@ fun HomeActivity.Launcher() {
                             LaunchedEffect(Unit) {
                                 enter.animateTo(
                                     1f,
-                                    if (top) tween(300, easing = FastOutSlowInEasing)
+                                    // iOS-like spring (response ≈ 0.42 s, damping 0.84): a slight settle.
+                                    if (top) spring(dampingRatio = .84f, stiffness = 230f)
                                     else tween(185, easing = LinearOutSlowInEasing),
                                 )
                             }
@@ -222,13 +230,31 @@ private suspend fun PointerInputScope.swipeAway(
             }
             if (!c.pressed) {
                 val velocity = tracker.calculateVelocity().y
-                if (pull.value < -72.dp.toPx() || velocity < -900f) onClose()
-                else scope.launch { pull.animateTo(0f, spring(stiffness = 500f)) }
+                val height = size.height.toFloat()
+                if (pull.value < -72.dp.toPx() || velocity < -900f)
+                    scope.launch {
+                        // Carry the finger's speed into the slide out, then close.
+                        pull.animateTo(
+                            -height,
+                            spring(dampingRatio = 1f, stiffness = 300f),
+                            initialVelocity = minOf(velocity, -1200f),
+                        )
+                        onClose()
+                    }
+                else
+                    scope.launch {
+                        pull.animateTo(
+                            0f,
+                            spring(dampingRatio = .72f, stiffness = 340f),
+                            initialVelocity = velocity,
+                        )
+                    }
                 break
             }
             c.consume()
-            val y = minOf(0f, d.y + slop)
-            scope.launch { pull.snapTo(y) }
+            val y = d.y + slop
+            // Up follows the finger; down past the rest position resists like a rubber band.
+            scope.launch { pull.snapTo(if (y < 0f) y else y * .18f) }
         }
     }
 }

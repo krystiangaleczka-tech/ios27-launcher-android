@@ -140,8 +140,9 @@ fun HomeActivity.Tools(p: Layer) {
             }
             // The grid is centred; the group rail sits in the right margin beside it.
             BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
-                val rail = 34.dp
-                val gridWidth = minOf(maxWidth - rail * 2, 420.dp)
+                // Narrow margins: the grid takes most of the width, the rail a slim right edge.
+                val rail = 24.dp
+                val gridWidth = minOf(maxWidth - rail * 2, 440.dp)
                 val scroll = rememberScrollState()
                 BoxWithConstraints(
                     Modifier.align(Alignment.TopCenter)
@@ -387,7 +388,7 @@ fun HomeActivity.Tools(p: Layer) {
 
 @Composable
 private fun HomeActivity.Network() {
-    Column(Modifier.fillMaxSize().padding(9.dp), verticalArrangement = Arrangement.SpaceEvenly) {
+    Column(Modifier.fillMaxSize().padding(5.dp), verticalArrangement = Arrangement.SpaceEvenly) {
         listOf(listOf(Tool.Plane, Tool.Data), listOf(Tool.Wifi, Tool.Bluetooth)).forEach { pair ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                 pair.forEach { tool ->
@@ -395,13 +396,13 @@ private fun HomeActivity.Network() {
                         Modifier.fillMaxWidth(.43f)
                             .weight(1f)
                             .aspectRatio(1f)
-                            .padding(4.dp)
+                            .padding(3.dp)
                             .clip(CircleShape)
                             .background(White.copy(.15f))
                             .clickable { trigger(tool) },
                         contentAlignment = Alignment.Center,
                     ) {
-                        ToolMark(tool, 23.dp)
+                        ToolMark(tool, 29.dp)
                     }
                 }
             }

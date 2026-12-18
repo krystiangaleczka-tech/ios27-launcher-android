@@ -357,6 +357,30 @@ class HomeTest {
     }
 
     @Test
+    fun touchingAClosingPanelDoesNotLeaveItStuck() {
+        preview()
+        ui.mainClock.autoAdvance = false
+        ui.onNodeWithContentDescription("Powiadomienia").performClick()
+        ui.mainClock.advanceTimeBy(1500)
+        fun pull(from: Float, to: Float) =
+            ui.onRoot().performTouchInput {
+                swipe(
+                    androidx.compose.ui.geometry.Offset(centerX, height * from),
+                    androidx.compose.ui.geometry.Offset(centerX, height * to),
+                    160,
+                )
+            }
+        pull(.86f, .4f)
+        ui.mainClock.advanceTimeBy(48)
+        // A short drag on the panel while it is still sliding away.
+        pull(.2f, .17f)
+        ui.mainClock.advanceTimeBy(3000)
+        ui.mainClock.autoAdvance = true
+        ui.runOnIdle { assertTrue(home.stack.isEmpty()) }
+        ui.onNodeWithContentDescription("Zamknij").assertDoesNotExist()
+    }
+
+    @Test
     fun fullColorPickerSavesOnlyAfterConfirmation() {
         preview()
         val before = home.state

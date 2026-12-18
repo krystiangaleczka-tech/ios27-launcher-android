@@ -136,13 +136,24 @@ fun HomeActivity.Launcher() {
                                 if (style.still) reveal.snapTo(1f)
                                 else reveal.animateTo(1f, spring(dampingRatio = .84f, stiffness = 230f))
                             current == null && last[0]?.screen in sliding && !style.still -> {
-                                val v = fling[0]
+                                var v = fling[0]
                                 fling[0] = 0f
-                                reveal.animateTo(
-                                    0f,
-                                    spring(dampingRatio = 1f, stiffness = if (v < 0f) 300f else 420f),
-                                    initialVelocity = v,
-                                )
+                                // Finish the slide even if something interrupts it.
+                                while (isActive && reveal.value > .001f) {
+                                    try {
+                                        reveal.animateTo(
+                                            0f,
+                                            spring(
+                                                dampingRatio = 1f,
+                                                stiffness = if (v < 0f) 300f else 420f,
+                                            ),
+                                            initialVelocity = v,
+                                        )
+                                    } catch (e: CancellationException) {
+                                        if (!isActive) throw e
+                                    }
+                                    v = 0f
+                                }
                             }
                             else -> reveal.snapTo(0f)
                         }
@@ -205,11 +216,14 @@ fun HomeActivity.Launcher() {
                             val scope = rememberCoroutineScope()
                             Box(
                                 Modifier.fillMaxSize()
-                                    .pointerInput(Unit) {
-                                        swipeAway(reveal, scope) { velocity ->
-                                            fling[0] = velocity
-                                            back()
-                                        }
+                                    // Once closed it only slides away: a touch on it must not
+                                    // stop the slide and leave it stuck over the desktop.
+                                    .pointerInput(current != null) {
+                                        if (current != null)
+                                            swipeAway(reveal, scope) { velocity ->
+                                                fling[0] = velocity
+                                                back()
+                                            }
                                     }
                                     .graphicsLayer {
                                         val v = reveal.value

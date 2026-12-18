@@ -33,17 +33,13 @@ import kotlinx.coroutines.*
 import kotlinx.coroutines.flow.*
 import kotlinx.coroutines.launch
 
+/**
+ * Battery: the shared clock moves once a minute. Only a running timer, the charging badge or an
+ * open panel with live values (controls, island, timer) needs it every second. The clock widget's
+ * second hand redraws on its own. Its own scope: switching speed recomposes nothing else.
+ */
 @Composable
-fun HomeActivity.Launcher() {
-    val profile = state.profile
-    val style = look
-    val paper = if (rescue) Paper() else profile.pairing.home
-    val dark = style.theme.dark()
-    val scheme =
-        if (dark) darkColorScheme(primary = Sky) else lightColorScheme(primary = Color(0xff6042c5))
-    // Battery: the shared clock moves once a minute. Only a running timer, the charging badge or
-    // an open panel with live values (controls, island, timer) needs it every second. The clock
-    // widget's second hand redraws on its own.
+private fun HomeActivity.Clock() {
     val live =
         listOf(Screen.Tools, Screen.ToolDetails, Screen.Island, Screen.Timer)
     val fast by remember {
@@ -52,14 +48,28 @@ fun HomeActivity.Launcher() {
         }
     }
     LaunchedEffect(this, fast) {
+        // Slowing down needs no fresh tick: one now would recompose the desktop in the middle of
+        // the closing panel's slide.
+        var skip = !fast
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (isActive) {
-                tick(audio = fast)
+                if (skip) skip = false else tick(audio = fast)
                 val now = System.currentTimeMillis()
                 delay(if (fast) 1000L - now % 1000L else 60_000L - now % 60_000L)
             }
         }
     }
+}
+
+@Composable
+fun HomeActivity.Launcher() {
+    val profile = state.profile
+    val style = look
+    val paper = if (rescue) Paper() else profile.pairing.home
+    val dark = style.theme.dark()
+    val scheme =
+        if (dark) darkColorScheme(primary = Sky) else lightColorScheme(primary = Color(0xff6042c5))
+    Clock()
     MaterialTheme(colorScheme = scheme) {
         BoxWithConstraints(Modifier.fillMaxSize().background(Color(0xff1a1933))) {
             val size = IntSize(constraints.maxWidth, constraints.maxHeight)
@@ -149,9 +159,13 @@ fun HomeActivity.Launcher() {
                             .then(
                                 if (panel != null && !style.solid)
                                     Modifier.graphicsLayer {
-                                        val r = radius * reveal.value.coerceIn(0f, 1f)
+                                        // A faint blur over the full screen costs the GPU the
+                                        // most (no downscaling), so the radius eases out slowly
+                                        // and stops as the panel's last tenth leaves.
+                                        val v = reveal.value.coerceIn(0f, 1f)
+                                        val r = radius * sqrt(v)
                                         renderEffect =
-                                            if (r < .5f) null else BlurEffect(r, r, TileMode.Clamp)
+                                            if (v < .08f) null else BlurEffect(r, r, TileMode.Clamp)
                                     }
                                 else Modifier
                             )

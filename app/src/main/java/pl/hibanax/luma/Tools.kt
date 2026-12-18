@@ -100,13 +100,18 @@ fun HomeActivity.Tools(p: Layer) {
     val groups = (controls.map { it.group } + 0 + group).distinct().sorted()
     val nav = if (edit) (0..3).toList() else groups
     Box(
-        Modifier.fillMaxSize().background(Color(0x9b10121b)).safeDrawingPadding(),
+        // The dark tint is drawn under the panel by the launcher, so it fades instead of sliding.
+        Modifier.fillMaxSize().safeDrawingPadding(),
         contentAlignment = Alignment.TopCenter,
     ) {
-        Column(Modifier.widthIn(max = 530.dp).fillMaxSize().padding(14.dp)) {
+        Column(
+            Modifier.widthIn(max = 530.dp)
+                .fillMaxSize()
+                .padding(horizontal = 12.dp, vertical = 8.dp)
+        ) {
+            // One header row: edit on the left; battery, Luma settings and close on the right.
             Row(
-                Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
+                Modifier.fillMaxWidth().padding(bottom = 14.dp),
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Round(
@@ -116,36 +121,34 @@ fun HomeActivity.Tools(p: Layer) {
                     edit = !edit
                     selected = null
                 }
-                Text(
-                    if (edit) "Edytuj narzędzia" else "Narzędzia",
-                    fontSize = 19.sp,
-                    fontWeight = FontWeight.Bold,
-                )
-                Round(Icons.Rounded.Close, "Zamknij", ::back)
-            }
-            Row(
-                Modifier.fillMaxWidth().padding(horizontal = 14.dp, vertical = 10.dp),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
+                if (edit)
+                    Text(
+                        "Edytuj narzędzia",
+                        Modifier.weight(1f).padding(start = 6.dp),
+                        fontSize = 17.sp,
+                        fontWeight = FontWeight.SemiBold,
+                    )
+                else Spacer(Modifier.weight(1f))
                 Text(
                     if (device.battery < 0) "Bateria"
                     else "${device.battery}%" + if (device.charging) " • ładowanie" else "",
+                    Modifier.padding(end = 4.dp),
+                    color = White.copy(.86f),
                     fontSize = 14.sp,
-                    fontWeight = FontWeight.Medium,
+                    style = figures.copy(letterSpacing = 0.sp),
                 )
-                Text(
-                    "Ustawienia Luma",
-                    Modifier.clickable { open(Screen.Settings) }.padding(vertical = 10.dp),
-                    color = Sky,
-                    fontWeight = FontWeight.SemiBold,
-                )
+                Round(Icons.Rounded.Settings, "Ustawienia Luma") { open(Screen.Settings) }
             }
-            Row(Modifier.fillMaxWidth().weight(1f)) {
+            // The grid is centred and takes the full panel width.
+            BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
+                val gridWidth = minOf(maxWidth, 440.dp)
+                val scroll = rememberScrollState()
                 BoxWithConstraints(
-                    Modifier.weight(1f)
+                    Modifier.align(Alignment.TopCenter)
+                        .width(gridWidth)
                         .fillMaxHeight()
-                        .verticalScroll(rememberScrollState(), enabled = drag == null)
+                        // Only scroll when the tools overflow, so a swipe up can close the panel.
+                        .verticalScroll(scroll, enabled = drag == null && scroll.maxValue > 0)
                 ) {
                     val cell = maxWidth / 4
                     val pixels = with(LocalDensity.current) { cell.toPx() }
@@ -205,13 +208,18 @@ fun HomeActivity.Tools(p: Layer) {
                                         else IntOffset.Zero
                                     }
                                     .size(cell * item.span, cell * c.h)
-                                    .padding(5.dp)
+                                    .padding(6.dp)
                                     .then(
                                         if (highlight) Modifier.border(2.dp, Sky, shape)
                                         else Modifier
                                     )
                                     .then(move)
                                     .glass(shape, if (picked) .85f else .24f)
+                                    .then(
+                                        if (tool == Tool.Flash && device.torch == true && !edit)
+                                            Modifier.background(Amber, shape)
+                                        else Modifier
+                                    )
                                     .combinedClickable(
                                         onClick = { if (edit) selected = tool else trigger(tool) },
                                         onLongClick = {
@@ -256,10 +264,7 @@ fun HomeActivity.Tools(p: Layer) {
                                         ) {
                                             ToolMark(
                                                 tool,
-                                                color =
-                                                    if (tool == Tool.Flash && device.torch == true)
-                                                        Color.Yellow
-                                                    else White,
+                                                color = White,
                                             )
                                             if (item.span == 2)
                                                 Text(
@@ -276,48 +281,40 @@ fun HomeActivity.Tools(p: Layer) {
                         }
                     }
                 }
-                Column(
-                    Modifier.width(42.dp).fillMaxHeight().pointerInput(nav) {
-                        var anchor = 0f
-                        detectVerticalDragGestures(onDragStart = { anchor = 0f }) { e, y ->
-                            e.consume()
-                            anchor += y
-                            if (abs(anchor) > 44.dp.toPx()) {
-                                group =
-                                    nav[
-                                        (nav.indexOf(group) + anchor.sign.toInt()).coerceIn(
-                                            0,
-                                            nav.lastIndex,
-                                        )]
-                                anchor = 0f
-                            }
+            }
+            // Groups sit at the bottom, next to the close arrow, as a row of page marks.
+            Row(
+                Modifier.fillMaxWidth().padding(top = 6.dp),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                for (n in nav) Box(
+                    Modifier.size(48.dp)
+                        .clip(CircleShape)
+                        .background(White.copy(if (group == n) .16f else 0f))
+                        .clickable {
+                            group = n
+                            selected = null
                         }
-                    },
-                    verticalArrangement = Arrangement.Center,
-                    horizontalAlignment = Alignment.CenterHorizontally,
+                        .semantics {
+                            contentDescription = "Grupa ${n+1}"
+                            this.selected = group == n
+                        },
+                    contentAlignment = Alignment.Center,
                 ) {
-                    for (n in nav) Box(
-                        Modifier.size(42.dp, 52.dp)
-                            .clickable {
-                                group = n
-                                selected = null
-                            }
-                            .semantics { contentDescription = "Grupa ${n+1}" },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        if (n == 0)
-                            Icon(
-                                Icons.Rounded.Favorite,
-                                null,
-                                tint = White.copy(if (group == n) 1f else .45f),
-                            )
-                        else
-                            Text(
-                                "${n+1}",
-                                color = White.copy(if (group == n) 1f else .5f),
-                                fontWeight = FontWeight.Bold,
-                            )
-                    }
+                    if (n == 0)
+                        Icon(
+                            Icons.Rounded.Favorite,
+                            null,
+                            Modifier.size(20.dp),
+                            tint = White.copy(if (group == n) 1f else .5f),
+                        )
+                    else
+                        Text(
+                            "${n+1}",
+                            color = White.copy(if (group == n) 1f else .55f),
+                            fontWeight = FontWeight.Bold,
+                        )
                 }
             }
             val chosen = controls.find { it.tool == selected }
@@ -346,19 +343,8 @@ fun HomeActivity.Tools(p: Layer) {
                     gallery = true
                 }
             else
-                Box(
-                    Modifier.fillMaxWidth().height(48.dp).pointerInput(Unit) {
-                        detectVerticalDragGestures { e, d ->
-                            if (d < 0) {
-                                e.consume()
-                                back()
-                            }
-                        }
-                    },
-                    contentAlignment = Alignment.Center,
-                ) {
-                    Icon(Icons.Rounded.KeyboardArrowUp, "Przesuń w górę, aby zamknąć")
-                }
+                // A hint: swipe up anywhere on the panel to slide it away. A tap closes it too.
+                CloseHandle(::back)
         }
         if (gallery) {
             var query by remember { mutableStateOf("") }
@@ -389,7 +375,7 @@ fun HomeActivity.Tools(p: Layer) {
 
 @Composable
 private fun HomeActivity.Network() {
-    Column(Modifier.fillMaxSize().padding(9.dp), verticalArrangement = Arrangement.SpaceEvenly) {
+    Column(Modifier.fillMaxSize().padding(5.dp), verticalArrangement = Arrangement.SpaceEvenly) {
         listOf(listOf(Tool.Plane, Tool.Data), listOf(Tool.Wifi, Tool.Bluetooth)).forEach { pair ->
             Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceEvenly) {
                 pair.forEach { tool ->
@@ -397,13 +383,13 @@ private fun HomeActivity.Network() {
                         Modifier.fillMaxWidth(.43f)
                             .weight(1f)
                             .aspectRatio(1f)
-                            .padding(4.dp)
+                            .padding(3.dp)
                             .clip(CircleShape)
                             .background(White.copy(.15f))
                             .clickable { trigger(tool) },
                         contentAlignment = Alignment.Center,
                     ) {
-                        ToolMark(tool, 23.dp)
+                        ToolMark(tool, 29.dp)
                     }
                 }
             }
@@ -412,7 +398,7 @@ private fun HomeActivity.Network() {
 }
 
 @Composable
-private fun HomeActivity.Level(tool: Tool) {
+private fun HomeActivity.Level(tool: Tool, mark: Boolean = true) {
     val light = tool == Tool.Bright
     val current = if (light) device.brightness else device.volume
     fun adjust(x: Float) {
@@ -421,7 +407,7 @@ private fun HomeActivity.Level(tool: Tool) {
     val fixed = !light && device.fixed
     Box(
         Modifier.fillMaxSize()
-            .background(Color.Black.copy(.35f))
+            .background(White.copy(.16f))
             .then(
                 if (fixed) Modifier
                 else
@@ -444,54 +430,34 @@ private fun HomeActivity.Level(tool: Tool) {
         contentAlignment = Alignment.BottomCenter,
     ) {
         if (!fixed) Box(Modifier.fillMaxWidth().fillMaxHeight(current).background(White))
-        Box(Modifier.padding(bottom = 18.dp)) {
-            ToolMark(tool, 26.dp, if (!fixed && current > .2f) Ink else White)
-        }
+        if (mark)
+            Box(Modifier.padding(bottom = 18.dp)) {
+                val lit = !fixed && current > .2f
+                ToolMark(
+                    tool,
+                    26.dp,
+                    when {
+                        !lit -> White
+                        light -> Color(0xffffa800)
+                        else -> Color(0xff2f80ff)
+                    },
+                )
+            }
     }
 }
 
 @Composable
 private fun HomeActivity.Detail(tool: Tool) {
+    if (tool == Tool.Bright || tool == Tool.Sound) {
+        Expanded(tool)
+        return
+    }
     Sheet(tool.title) {
         when (tool) {
             Tool.Network ->
                 listOf(Tool.Wifi, Tool.Bluetooth, Tool.Plane, Tool.Data).forEach { t ->
                     Option(t.title, "Ustawienia systemowe") { trigger(t) }
                 }
-            Tool.Bright,
-            Tool.Sound -> {
-                val light = tool == Tool.Bright
-                Note(if (light) "Jasność okna Luma" else device.output)
-                if (light || !device.fixed) {
-                    val level = if (light) device.brightness else device.volume
-                    Text(
-                        "${(level*100).roundToInt()}%",
-                        Modifier.align(Alignment.CenterHorizontally),
-                        style = figures,
-                        fontWeight = FontWeight.SemiBold,
-                        fontSize = 28.sp,
-                    )
-                }
-                if (light || !device.fixed) {
-                    Box(
-                        Modifier.align(Alignment.CenterHorizontally)
-                            .width(130.dp)
-                            .height(280.dp)
-                            .clip(RoundedCornerShape(52.dp))
-                    ) {
-                        Level(tool)
-                    }
-                } else Note("Urządzenie ma stałą głośność")
-                if (light) Option("Używaj jasności telefonu") { device.light(-1f) }
-                Option("Ustawienia systemowe") {
-                    launch(
-                        Intent(
-                            if (light) Settings.ACTION_DISPLAY_SETTINGS
-                            else Settings.ACTION_SOUND_SETTINGS
-                        )
-                    )
-                }
-            }
             Tool.Camera -> {
                 Option("Otwórz aparat") { trigger(tool) }
                 val video = Intent(MediaStore.INTENT_ACTION_VIDEO_CAMERA)
@@ -521,5 +487,115 @@ private fun HomeActivity.Detail(tool: Tool) {
             }
             else -> Option(tool.title) { trigger(tool) }
         }
+    }
+}
+
+/** R26: large centred slider over the blurred desktop, three round actions below it. */
+@Composable
+private fun HomeActivity.Expanded(tool: Tool) {
+    val light = tool == Tool.Bright
+    val fixed = !light && device.fixed
+    val level = if (light) device.brightness else device.volume
+    Box(
+        Modifier.fillMaxSize()
+            .background(Color.Black.copy(.12f))
+            .pointerInput(Unit) { detectTapGestures { back() } }
+            .safeDrawingPadding()
+            .padding(vertical = 20.dp),
+        contentAlignment = Alignment.Center,
+    ) {
+        Column(
+            Modifier.fillMaxSize(),
+            horizontalAlignment = Alignment.CenterHorizontally,
+        ) {
+            Spacer(Modifier.weight(1f))
+            ToolMark(tool, 34.dp)
+            Text(
+                if (light) "Jasność okna Luma" else device.output,
+                Modifier.padding(top = 8.dp),
+                color = White.copy(.8f),
+                fontSize = 13.sp,
+            )
+            if (!fixed)
+                Text(
+                    "${(level * 100).roundToInt()}%",
+                    style = figures.copy(letterSpacing = 0.sp),
+                    fontWeight = FontWeight.SemiBold,
+                    fontSize = 20.sp,
+                )
+            Spacer(Modifier.height(14.dp))
+            if (!fixed)
+                Box(
+                    Modifier.width(112.dp)
+                        .height(300.dp)
+                        .clip(RoundedCornerShape(54.dp))
+                        .background(Color.Black.copy(.16f))
+                        .pointerInput(Unit) { detectTapGestures {} }
+                ) {
+                    Level(tool, mark = false)
+                }
+            else Note("Urządzenie ma stałą głośność")
+            Spacer(Modifier.weight(1.3f))
+            Row(
+                Modifier.fillMaxWidth().padding(horizontal = 30.dp),
+                horizontalArrangement = Arrangement.SpaceEvenly,
+            ) {
+                if (light)
+                    Action(Icons.Rounded.Refresh, "Jasność\ntelefonu", "Używaj jasności telefonu") {
+                        device.light(-1f)
+                    }
+                Action(Icons.Rounded.Settings, "Ustawienia\nsystemowe", "Ustawienia systemowe") {
+                    launch(
+                        Intent(
+                            if (light) Settings.ACTION_DISPLAY_SETTINGS
+                            else Settings.ACTION_SOUND_SETTINGS
+                        )
+                    )
+                }
+                Action(Icons.Rounded.Close, "Zamknij", "Zamknij", ::back)
+            }
+        }
+    }
+}
+
+@Composable
+private fun Action(icon: androidx.compose.ui.graphics.vector.ImageVector, label: String, name: String, onClick: () -> Unit) {
+    Column(
+        Modifier.widthIn(min = 76.dp)
+            .clip(RoundedCornerShape(18.dp))
+            .clickable(role = Role.Button, onClick = onClick)
+            .semantics(mergeDescendants = true) { contentDescription = name }
+            .padding(vertical = 6.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(6.dp),
+    ) {
+        Box(
+            Modifier.size(52.dp).glass(CircleShape, .26f, false),
+            contentAlignment = Alignment.Center,
+        ) {
+            Icon(icon, null, tint = White, modifier = Modifier.size(23.dp))
+        }
+        Text(
+            label,
+            color = White,
+            fontSize = 11.sp,
+            lineHeight = 13.sp,
+            fontWeight = FontWeight.Medium,
+            textAlign = TextAlign.Center,
+        )
+    }
+}
+
+/** The only close button of the pulled-down panels; a swipe up closes them too. */
+@Composable
+fun CloseHandle(onClose: () -> Unit) {
+    Box(
+        Modifier.fillMaxWidth()
+            .height(48.dp)
+            .clickable(role = Role.Button, onClick = onClose)
+            .semantics { contentDescription = "Zamknij" },
+        contentAlignment = Alignment.Center,
+    ) {
+        Icon(Icons.Rounded.KeyboardArrowUp, null, tint = White.copy(.8f))
     }
 }

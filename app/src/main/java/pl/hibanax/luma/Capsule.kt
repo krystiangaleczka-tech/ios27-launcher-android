@@ -90,51 +90,61 @@ private fun HomeActivity.summary(item: ActivityKey) =
     }
 
 @Composable
-fun HomeActivity.Capsule() {
-    val items = activities()
-    val main = items.firstOrNull()
+fun HomeActivity.capsuleWidth(): Dp {
+    val main = activities().firstOrNull()
     val screen = LocalDisplay.current.width / LocalDensity.current.density
-    val second = items.getOrNull(1)?.takeIf { screen > 365f }
     val width by
         animateDpAsState(
-            (screen * if (main == null) .317f else .47f).coerceIn(95f, 245f).dp,
+            (screen * if (main == null) .317f else .47f).coerceIn(95f, 245f).dp +
+                island.dw.dp,
             animationSpec =
                 if (look.still) snap() else spring(stiffness = 650f, dampingRatio = .86f),
             label = "Kapsuła",
         )
+    return width
+}
+
+/**
+ * The island of R01 and R33. [pill] is the visible height, [reach] the height of the touch area
+ * from the top of the pill. A second activity is a detached circle on the right (R35).
+ */
+@Composable
+fun HomeActivity.Capsule(width: Dp, pill: Dp, reach: Dp) {
+    val items = activities()
+    val main = items.firstOrNull()
+    val screen = LocalDisplay.current.width / LocalDensity.current.density
+    val second = items.getOrNull(1)?.takeIf { screen > 365f }
+    val badge = pill * .58f
     fun expand() = open(Screen.Island, if (items.isEmpty()) "" else "active")
-    Row(
-        Modifier.height(48.dp),
-        verticalAlignment = Alignment.CenterVertically,
-        horizontalArrangement = Arrangement.spacedBy(3.dp),
-    ) {
+    Row(horizontalArrangement = Arrangement.spacedBy(5.dp)) {
         val label = if (main == null) "Ustawienia Luma" else "${main.label()}, ${summary(main)}"
         Box(
-            Modifier.weight(1f, fill = false)
-                .width(width)
-                .height(48.dp)
+            Modifier.width(width)
+                .height(reach)
                 .testTag("capsule")
                 .combinedClickable(
                     role = Role.Button,
+                    indication = null,
+                    interactionSource = null,
                     onClick = { if (main == null) open(Screen.Settings) else visit(main) },
                     onLongClickLabel = "Rozwiń aktywności",
                     onLongClick = ::expand,
                 )
                 .semantics { contentDescription = label },
-            contentAlignment = Alignment.Center,
+            contentAlignment = Alignment.TopCenter,
         ) {
             Row(
                 Modifier.fillMaxWidth()
-                    .height(35.dp)
+                    .height(pill)
                     .clip(CircleShape)
                     .background(Color.Black)
-                    .padding(horizontal = 11.dp)
+                    .padding(horizontal = pill * .3f)
                     .clearAndSetSemantics {},
                 verticalAlignment = Alignment.CenterVertically,
                 horizontalArrangement = Arrangement.SpaceBetween,
             ) {
                 if (main != null) {
-                    Badge(main, 21.dp)
+                    Badge(main, badge)
                     Spacer(Modifier.width(10.dp))
                     Text(
                         summary(main),
@@ -143,33 +153,36 @@ fun HomeActivity.Capsule() {
                         overflow = TextOverflow.Ellipsis,
                         color = main.accent(),
                         style = if (main == ActivityKey.Timer) figures else LocalTextStyle.current,
-                        fontSize = if (main == ActivityKey.Timer) 17.sp else 13.sp,
-                        fontWeight = FontWeight.Bold,
+                        fontSize = if (main == ActivityKey.Timer) (pill.value * .46f).sp else 13.sp,
+                        fontWeight = FontWeight.SemiBold,
                     )
                 }
             }
         }
         if (second != null)
             Box(
-                Modifier.size(48.dp)
+                Modifier.width(pill)
+                    .height(reach)
                     .testTag("capsule-second")
                     .combinedClickable(
                         role = Role.Button,
+                        indication = null,
+                        interactionSource = null,
                         onClick = { visit(second) },
                         onLongClickLabel = "Rozwiń aktywności",
                         onLongClick = ::expand,
                     )
                     .semantics { contentDescription = "${second.label()}, ${summary(second)}" },
-                contentAlignment = Alignment.Center,
+                contentAlignment = Alignment.TopCenter,
             ) {
                 Box(
-                    Modifier.size(37.dp)
+                    Modifier.size(pill)
                         .clip(CircleShape)
                         .background(Color.Black)
                         .clearAndSetSemantics {},
                     contentAlignment = Alignment.Center,
                 ) {
-                    Badge(second, 21.dp)
+                    Badge(second, badge)
                 }
             }
     }
@@ -253,21 +266,27 @@ fun HomeActivity.Activities(p: Layer) {
     val finished = p.key == "active" && items.isEmpty()
     LaunchedEffect(finished) { if (finished && layer == p) back() }
     if (finished) return
-    Box(
+    val safeTop = with(LocalDensity.current) { WindowInsets.safeDrawing.getTop(this).toDp() }
+    BoxWithConstraints(
         Modifier.fillMaxSize()
             .background(Color.Black.copy(.24f))
             .pointerInput(Unit) { detectTapGestures { back() } }
-            .safeDrawingPadding()
-            .padding(horizontal = 10.dp, vertical = 4.dp),
-        contentAlignment = Alignment.TopCenter,
     ) {
+        // R36: the black panel grows sideways and down from the island; the camera
+        // zone at its top stays empty.
+        val frame = islandFrame(safeTop, maxHeight, island)
         Column(
-            Modifier.widthIn(max = 530.dp)
+            Modifier.padding(top = (frame.top - 6.dp).coerceAtLeast(0.dp))
+                .windowInsetsPadding(
+                    WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal + WindowInsetsSides.Bottom)
+                )
+                .padding(horizontal = 8.dp)
+                .align(Alignment.TopCenter)
+                .widthIn(max = 530.dp)
                 .fillMaxWidth()
                 .wrapContentHeight()
-                .clip(RoundedCornerShape(35.dp))
-                .background(Color(0xff060608))
-                .border(.7.dp, White.copy(.14f), RoundedCornerShape(35.dp))
+                .clip(RoundedCornerShape(42.dp))
+                .background(Color.Black)
                 .pointerInput(Unit) { detectTapGestures {} }
                 .pointerInput(Unit) {
                     var dy = 0f
@@ -280,24 +299,8 @@ fun HomeActivity.Activities(p: Layer) {
                         dy += d
                     }
                 }
-                .padding(12.dp)
+                .padding(start = 12.dp, end = 12.dp, top = frame.height + 12.dp, bottom = 4.dp)
         ) {
-            Row(
-                Modifier.fillMaxWidth().padding(bottom = 6.dp).testTag("activities-handle"),
-                verticalAlignment = Alignment.CenterVertically,
-            ) {
-                IconButton({ open(Screen.Settings) }) {
-                    Icon(Icons.Rounded.Settings, "Ustawienia Luma", tint = White.copy(.76f))
-                }
-                Text(
-                    "Aktywności",
-                    Modifier.weight(1f),
-                    fontSize = 19.sp,
-                    fontWeight = FontWeight.SemiBold,
-                    textAlign = androidx.compose.ui.text.style.TextAlign.Center,
-                )
-                IconButton(::back) { Icon(Icons.Rounded.Close, "Zamknij") }
-            }
             Column(
                 Modifier.weight(1f, fill = false).verticalScroll(rememberScrollState()),
                 verticalArrangement = Arrangement.spacedBy(10.dp),
@@ -309,8 +312,96 @@ fun HomeActivity.Activities(p: Layer) {
                     Pill("Ustaw minutnik", Modifier.fillMaxWidth()) { open(Screen.Timer) }
                 if (Live.music == null)
                     Option("Multimedia", "Wybierz źródła i sprawdź dostęp") { open(Screen.Sources) }
-                Spacer(Modifier.height(1.dp))
+            }
+            // Accessible collapse instead of a title bar; swipe up anywhere also closes.
+            Row(
+                Modifier.fillMaxWidth().testTag("activities-handle"),
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                IconButton({ open(Screen.Settings) }) {
+                    Icon(Icons.Rounded.Settings, "Ustawienia Luma", tint = White.copy(.6f))
+                }
+                Box(Modifier.weight(1f), contentAlignment = Alignment.Center) {
+                    Box(
+                        Modifier.size(36.dp, 5.dp).background(White.copy(.3f), CircleShape)
+                    )
+                }
+                IconButton(::back) { Icon(Icons.Rounded.KeyboardArrowUp, "Zamknij", tint = White.copy(.8f)) }
             }
         }
+    }
+}
+
+/** Offsets in dp added to the automatic island frame (Luma settings → Wyspa nad aparatem). */
+data class IslandFit(val dy: Float = 0f, val dh: Float = 0f, val dw: Float = 0f)
+
+/** Island position on this screen: the camera cut-out when Android reports it, else R01. */
+internal class IslandFrame(val x: Dp, val y: Dp, val height: Dp) {
+    val top: Dp
+        get() = y - height / 2
+}
+
+@Composable
+internal fun islandFrame(safeTop: Dp, screenHeight: Dp, fit: IslandFit = IslandFit()): IslandFrame {
+    val view = LocalView.current
+    val density = LocalDensity.current
+    val screen = LocalDisplay.current
+    val hole =
+        view.rootWindowInsets?.displayCutout?.boundingRects?.firstOrNull {
+            it.top <= 0 && it.bottom < view.height / 4
+        }
+    val cy =
+        with(density) {
+            hole?.exactCenterY()?.toDp()?.plus(2.dp)
+                ?: if (safeTop > 0.dp) safeTop / 2 else screenHeight * .035f
+        }
+    val cx = with(density) { hole?.exactCenterX()?.toDp() ?: (screen.width / 2f).toDp() }
+    // The lens sits low in the reported cut-out, so the pill covers most of its height.
+    val pill =
+        if (hole != null) with(density) { (hole.height() * .86f).toDp() }.coerceIn(26.dp, 44.dp)
+        else (2 * (cy - screenHeight * .012f)).coerceIn(24.dp, maxOf(24.dp, screenHeight * .042f))
+    return IslandFrame(cx, cy + fit.dy.dp, (pill + fit.dh.dp).coerceAtLeast(16.dp))
+}
+
+/** Live calibration: the island on the desktop follows the sliders. */
+@Composable
+fun HomeActivity.IslandFitSheet() {
+    val fit = island
+    fun change(next: IslandFit) {
+        islandDraft = next
+    }
+    fun step(v: Float) = kotlin.math.round(v * 2f) / 2f
+    fun label(v: Float) = (if (v > 0f) "+" else "") + "%.1f".format(v) + " dp"
+    Sheet(
+        "Wyspa nad aparatem",
+        done = {
+            saveIslandFit(fit)
+            back()
+        },
+        max = .5f,
+    ) {
+        Note("Przesuń suwaki tak, żeby wyspa zakryła obiektyw przedniego aparatu.")
+        Text("Położenie w pionie   ${label(fit.dy)}")
+        Slider(
+            fit.dy,
+            { change(fit.copy(dy = step(it))) },
+            Modifier.semantics { contentDescription = "Położenie wyspy w pionie" },
+            valueRange = -12f..12f,
+        )
+        Text("Wysokość   ${label(fit.dh)}")
+        Slider(
+            fit.dh,
+            { change(fit.copy(dh = step(it))) },
+            Modifier.semantics { contentDescription = "Wysokość wyspy" },
+            valueRange = -12f..16f,
+        )
+        Text("Szerokość   ${label(fit.dw)}")
+        Slider(
+            fit.dw,
+            { change(fit.copy(dw = step(it))) },
+            Modifier.semantics { contentDescription = "Szerokość wyspy" },
+            valueRange = -60f..80f,
+        )
+        Pill("Przywróć automatyczne", Modifier.fillMaxWidth()) { change(IslandFit()) }
     }
 }

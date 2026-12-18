@@ -1,5 +1,7 @@
 package pl.hibanax.luma
 
+import androidx.compose.ui.unit.Dp
+import androidx.compose.ui.unit.dp
 import kotlin.random.Random
 import org.junit.Assert.*
 import org.junit.Test
@@ -13,9 +15,103 @@ class LayoutTest {
         assertEquals(4, start.tiles.count { it.page == DOCK })
         assertEquals(2, start.tiles.count { it.page == "one" && it.cards.isNotEmpty() })
         assertEquals(16, start.tiles.count { it.page == "one" && it.isApp })
-        assertEquals(2, start.pages.size)
+        // Every app has a place: 4 in the dock, 16 + 24 + 4 on three pages.
+        assertEquals(3, start.pages.size)
+        assertEquals(apps.toSet(), start.tiles.flatMap { it.apps }.toSet())
         assertSame(start, start.insert(Tile(apps = listOf("extra")), DOCK))
-        assertEquals(3, start.insert(Tile.card(Card.Calendar, 4, 6)).verified().pages.size)
+        assertEquals(4, start.insert(Tile.card(Card.Calendar, 4, 6)).verified().pages.size)
+    }
+
+    @Test
+    fun placeShiftsIconsOnUpToTheFirstGapAndPastWidgets() {
+        // Page one: clock and calendar widgets on rows 0–1, apps on slots 8..23.
+        fun app(s: Layout, slot: Int, page: String = "one") =
+            s.tiles.single { it.page == page && it.slot == slot }.apps.single()
+        val gap = start.remove(start.tiles.single { it.page == "one" && it.slot == 13 })
+        val moving = gap.tiles.single { it.page == "one" && it.slot == 20 }
+        val before = (8..12).map { app(gap, it) }
+        val s = gap.place(moving.id, "one", 9).verified()
+        assertEquals(moving.apps.single(), app(s, 9))
+        // 9..12 moved one on into the gap at 13; 8 and everything after 13 stayed.
+        assertEquals(before[0], app(s, 8))
+        assertEquals(before.drop(1), (10..13).map { app(s, it) })
+        assertTrue(s.tiles.none { it.page == "one" && it.slot == 20 })
+        // On a full page the last icon moves on.
+        val full = start.tiles.single { it.page == "one" && it.slot == 23 }
+        val two = start.pages[1]
+        val fromTwo = start.tiles.single { it.page == two && it.slot == 0 }
+        val t = start.place(fromTwo.id, "one", 23).verified()
+        assertEquals(fromTwo.apps, t.tiles.single { it.page == "one" && it.slot == 23 }.apps)
+        // The full page pushed its last icon to the next page with room.
+        assertTrue(t.tiles.any { it.apps == full.apps && it.page != "one" })
+        assertEquals(apps.toSet(), t.tiles.flatMap { it.apps }.toSet())
+        // In the dock: the icons shift, a full dock refuses.
+        val d0 = start.tiles.single { it.page == DOCK && it.slot == 0 }
+        val freeDock = start.remove(start.tiles.single { it.page == DOCK && it.slot == 3 })
+        val u = freeDock.place(moving.id, DOCK, 0).verified()
+        assertEquals(moving.apps, u.tiles.single { it.page == DOCK && it.slot == 0 }.apps)
+        assertEquals(d0.apps, u.tiles.single { it.page == DOCK && it.slot == 1 }.apps)
+        assertSame(start, start.place(moving.id, DOCK, 0))
+        // Later on its own page: the icons between move back towards the place it left.
+        val first = start.tiles.single { it.page == "one" && it.slot == 9 }
+        val between = (10..12).map { app(start, it) }
+        val v = start.place(first.id, "one", 12).verified()
+        assertEquals(first.apps.single(), app(v, 12))
+        assertEquals(between, (9..11).map { app(v, it) })
+        assertEquals(app(start, 13), app(v, 13))
+        // Its own cell changes nothing that matters.
+        assertEquals(start.tiles.toSet(), start.place(moving.id, "one", 20).tiles.toSet())
+    }
+
+    @Test
+    fun folderWithOneAppLeftBecomesThatAppsIcon() {
+        val icons = start.tiles.filter { it.isApp && it.page == "one" }
+        val s = start.drop(icons[1].id, icons[0].page, icons[0].slot).verified()
+        val folder = s.tiles.single { it.folder != null }
+        val out = s.extract(folder, icons[1].apps.single()).verified()
+        val left = out.tiles.single { it.id == folder.id }
+        assertTrue(left.isApp)
+        assertEquals(icons[0].apps, left.apps)
+        // Older layouts with such a folder are cleaned up on the next refresh.
+        val old = s.replace(folder.copy(apps = icons[0].apps))
+        assertTrue(old.reconcile(apps, emptyList()).tiles.single { it.id == folder.id }.isApp)
+    }
+
+    @Test
+    fun fillPutsOnlyAppsWithoutAPlaceOntoTheNewPageAndBeyond() {
+        val gone = start.tiles.filter { it.isApp && it.page != DOCK }.take(30)
+        val trimmed = gone.fold(start) { s, t -> s.remove(t) }
+        val fresh = trimmed.addPage()
+        val page = fresh.pages.last()
+        val keys = gone.map { it.apps.single() }
+        val s = fresh.fill(keys + apps.first(), page).verified()
+        assertEquals(apps.toSet(), s.tiles.flatMap { it.apps }.toSet())
+        assertEquals(keys.take(24), s.tiles.filter { it.page == page }.sortedBy { it.slot }.map { it.apps.single() })
+        assertEquals(fresh.pages.size + 1, s.pages.size)
+        assertEquals(keys.drop(24), s.tiles.filter { it.page == s.pages.last() }.sortedBy { it.slot }.map { it.apps.single() })
+    }
+
+    @Test
+    fun arrangeLaysEveryAppOutAgainAndKeepsDockFoldersAndWidgets() {
+        val icons = start.tiles.filter { it.isApp && it.page == "one" }
+        val folder = start.drop(icons[1].id, icons[0].page, icons[0].slot).verified()
+        val dock = folder.tiles.filter { it.page == DOCK }
+        val widgets = folder.tiles.filter { it.cards.isNotEmpty() }
+        val box = folder.tiles.single { it.folder != null }
+        val more = apps + (1..30).map { "0/extra.App$it" }
+        val order = more.reversed()
+        val s = folder.arrange(order).verified()
+        assertEquals(dock, s.tiles.filter { it.page == DOCK })
+        assertEquals(widgets, s.tiles.filter { it.cards.isNotEmpty() })
+        assertEquals(box, s.tiles.single { it.folder != null })
+        assertEquals(more.toSet(), s.tiles.flatMap { it.apps }.toSet())
+        // Page one first, in the order given, filling the cells the widgets and folder leave.
+        val first = s.tiles.filter { it.page == s.pages.first() && it.isApp }.sortedBy { it.slot }
+        val expected = order.filterNot { k -> dock.any { k in it.apps } || k in box.apps }
+        assertEquals(expected.take(first.size), first.map { it.apps.single() })
+        assertEquals(s.pages.first(), s.current)
+        // As many pages as needed, none empty.
+        assertTrue(s.pages.all { p -> s.tiles.any { it.page == p } })
     }
 
     @Test
@@ -106,7 +202,7 @@ class LayoutTest {
         assertEquals("zazolc gesla jazn", "Zażółć gęślą jaźń".indexKey())
         val p = Profile("work", "Praca", hidden = setOf("one"))
         val s = start.copy(profiles = start.profiles + p, active = p.id, until = 100)
-        assertEquals(start.pages.last(), s.current)
+        assertEquals(start.pages[1], s.current)
         assertEquals("one", s.expire(100).current)
     }
 
@@ -241,5 +337,37 @@ class LayoutTest {
         assertEquals(Emblem.Mail, copy.profile.look.iconChoices[apps.first()])
         assertEquals(0L, copy.remaining(1000L))
         assertTrue(copy.recent.isEmpty())
+    }
+
+    @Test
+    fun desktopRhythmFollowsR01() {
+        // Fractions of the visible screen measured on R01 (plan, p. 5).
+        val h = 915f
+        val m = homeMetrics(412.dp, h.dp, 0.dp, 0.dp, large = false)
+        fun frac(v: Dp) = v.value / h
+        // R01 starts at 9.3%; the grid is lifted by LIFT and keeps the R01 row pitch.
+        assertEquals(.093f, frac(m.gridTop + LIFT), .004f)
+        assertEquals(112f / 966f, frac(m.row), .004f)
+        assertEquals(.801f, frac(m.searchTop), .006f)
+        assertEquals(.036f, frac(m.searchHeight), .003f)
+        assertEquals(.858f, frac(m.dockTop), .006f)
+        assertEquals(.128f, frac(m.dockHeight), .004f)
+        assertEquals(.164f, m.icon.value / 412f, .003f)
+        // System bars move the frame, the icons keep their width.
+        val bars = homeMetrics(412.dp, h.dp, 48.dp, 24.dp, large = false)
+        assertTrue(bars.gridTop >= 58.dp && bars.dockTop + bars.dockHeight <= (h - 24).dp)
+        assertEquals(m.icon.value, bars.icon.value, .5f)
+        assertTrue(bars.searchTop + bars.searchHeight <= bars.dockTop)
+        assertTrue(m.gridBottom < m.searchTop)
+    }
+
+    @Test
+    fun landscapeUsesWideGrid() {
+        val m = homeMetrics(891.dp, 411.dp, 24.dp, 16.dp, large = false)
+        assertTrue(m.landscape)
+        assertTrue(m.gridWidth > 800.dp && m.width <= 460.dp)
+        assertTrue(m.icon >= 48.dp && m.icon + 16.dp <= m.row)
+        assertTrue(m.gridBottom <= m.searchTop && m.searchTop + m.searchHeight <= m.dockTop)
+        assertTrue(m.dockTop + m.dockHeight <= 411.dp)
     }
 }

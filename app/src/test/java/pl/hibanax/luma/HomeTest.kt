@@ -88,6 +88,13 @@ class HomeTest {
         home.refresh(true)
     }
 
+    /** Luma settings open from the gear in the controls; the desktop has no island. */
+    private fun openSettings() {
+        if (ui.onAllNodesWithContentDescription("Ustawienia Luma").fetchSemanticsNodes().isEmpty())
+            ui.onNodeWithContentDescription("Narzędzia").performClick()
+        ui.onNodeWithContentDescription("Ustawienia Luma").performClick()
+    }
+
     private fun preview() {
         ui.runOnIdle { seed() }
         ui.waitUntil(10000) { !home.loading }
@@ -99,7 +106,7 @@ class HomeTest {
     @Test
     fun previewSearchAndAlerts() {
         ui.waitUntil(7500) {
-            ui.onAllNodesWithTag("paper-dusk", true).fetchSemanticsNodes().isNotEmpty()
+            ui.onAllNodesWithTag("paper-pearl", true).fetchSemanticsNodes().isNotEmpty()
         }
         capture("start")
         preview()
@@ -120,7 +127,7 @@ class HomeTest {
     fun stylePreviewCancelAndRestart() {
         preview()
         val before = home.state
-        ui.onNodeWithContentDescription("Ustawienia Luma").performClick()
+        openSettings()
         ui.onNodeWithText("Dostosuj ikony").performScrollTo().performClick()
         ui.onNodeWithText("Duże bez etykiet").performClick()
         ui.onNodeWithText("Barwione").performClick()
@@ -154,7 +161,7 @@ class HomeTest {
         ui.waitForIdle()
         ui.onNodeWithContentDescription("Narzędzia").performClick()
         capture("tools")
-        ui.onNodeWithText("Ustawienia Luma").performClick()
+        openSettings()
         ui.onNodeWithText("Tapety i blokada").performScrollTo().performClick()
         ui.waitUntil(5000) {
             ui.onAllNodesWithTag("lock-ready", useUnmergedTree = true)
@@ -192,6 +199,153 @@ class HomeTest {
         ui.onNodeWithContentDescription("Gotowe").performClick()
         ui.onRoot().performTouchInput { click(to) }
         ui.onNodeWithText("Folder").assertIsDisplayed()
+    }
+
+    @Test
+    fun newPageOffersTheAppsThatAreOnNoPage() {
+        preview()
+        val gone = ui.runOnIdle {
+            val icons = home.state.tiles.filter { it.isApp && it.page != DOCK }.take(3)
+            home.save(icons.fold(home.state) { s, t -> s.remove(t) })
+            home.open(Screen.Pages)
+            icons.map { it.apps.single() }
+        }
+        val pages = ui.runOnIdle { home.state.pages.size }
+        ui.onNodeWithText("Dodaj stronę").performScrollTo().performClick()
+        ui.onNodeWithText("Przenieść pozostałe aplikacje?").assertIsDisplayed()
+        ui.onNodeWithText("3 aplikacji", substring = true).assertIsDisplayed()
+        ui.onNodeWithText("Przenieś aplikacje").performClick()
+        ui.onNodeWithText("Przenieść pozostałe aplikacje?").assertDoesNotExist()
+        ui.onNodeWithContentDescription("Zapisz").performClick()
+        ui.runOnIdle {
+            val s = home.state
+            assertEquals(pages + 1, s.pages.size)
+            assertEquals(gone.toSet(), s.tiles.filter { it.page == s.pages.last() }.flatMap { it.apps }.toSet())
+        }
+        // With every app on a page, a new page asks nothing.
+        ui.runOnIdle { home.open(Screen.Pages) }
+        ui.onNodeWithText("Dodaj stronę").performScrollTo().performClick()
+        ui.onNodeWithText("Przenieść pozostałe aplikacje?").assertDoesNotExist()
+    }
+
+    @Test
+    fun iconsThatMadeRoomStayWhileTheFingerMovesAndATapBesideIconsEndsEditing() {
+        preview()
+        val before = home.state
+        val row = before.tiles.filter { it.page == before.current && it.isApp }.sortedBy { it.slot }
+        val (a, b) =
+            row.zipWithNext().first { (x, y) -> y.slot == x.slot + 1 && x.slot / 4 == y.slot / 4 }
+        ui.runOnIdle { home.editing = true }
+        ui.waitForIdle()
+        fun now(t: Tile) =
+            ui.onNodeWithContentDescription(home.entries.getValue(t.apps.single()).name)
+                .fetchSemanticsNode()
+                .boundsInRoot
+                .center
+        val ca = now(a)
+        val cb = now(b)
+        val cell = cb.x - ca.x
+        // Held near the right side of b: b moves back into a's place.
+        val side = cb.copy(x = cb.x + cell * .4f)
+        ui.onRoot().performTouchInput {
+            down(ca)
+            for (step in 1..12) moveTo(ca + (side - ca) * (step / 12f), 16L)
+        }
+        ui.mainClock.advanceTimeBy(500)
+        ui.waitForIdle()
+        assertEquals(ca.x, now(b).x, 2f)
+        // Over the middle of the place b left (now a's), b stays where it went.
+        ui.onRoot().performTouchInput { for (step in 1..6) moveTo(side + (cb - side) * (step / 6f), 16L) }
+        ui.mainClock.advanceTimeBy(500)
+        ui.waitForIdle()
+        assertEquals(ca.x, now(b).x, 2f)
+        ui.onRoot().performTouchInput { up() }
+        ui.waitForIdle()
+        ui.runOnIdle {
+            val s = home.state
+            assertEquals(b.slot, s.tiles.single { it.id == a.id }.slot)
+            assertEquals(a.slot, s.tiles.single { it.id == b.id }.slot)
+            assertTrue(s.tiles.none { it.folder != null })
+            assertTrue(home.editing)
+        }
+        // A tap on the wallpaper between the icons (below the remove badges, beside the
+        // labels) ends editing, without opening anything.
+        ui.onRoot().performTouchInput { click(ca.copy(x = (ca.x + cb.x) / 2, y = ca.y + cell * .35f)) }
+        ui.waitForIdle()
+        ui.runOnIdle {
+            assertFalse(home.editing)
+            assertNull(home.layer)
+        }
+        ui.onNodeWithContentDescription("Gotowe").assertDoesNotExist()
+    }
+
+    @Test
+    fun holdAndMoveCarriesIconsIntoAndOutOfFolders() {
+        preview()
+        val before = home.state
+        val icons = before.tiles.filter { it.page == before.current && it.isApp }
+        fun center(index: Int) =
+            ui.onNodeWithContentDescription(home.entries.getValue(icons[index].apps.single()).name)
+                .fetchSemanticsNode()
+                .boundsInRoot
+                .center
+        val from = center(0)
+        val to = center(1)
+        // Hold, move a little to lift, then carry to wherever [target] is once the grid has
+        // made room for the edit buttons.
+        fun carry(a: androidx.compose.ui.geometry.Offset, target: () -> androidx.compose.ui.geometry.Offset) {
+            ui.onRoot().performTouchInput {
+                down(a)
+                advanceEventTime(800)
+                for (step in 1..4) moveTo(a.copy(x = a.x + 12f * step), 16L)
+            }
+            ui.waitForIdle()
+            ui.mainClock.advanceTimeBy(600)
+            val b = target()
+            ui.onRoot().performTouchInput {
+                val c = a.copy(x = a.x + 48f)
+                for (step in 1..20) moveTo(c + (b - c) * (step / 20f), 16L)
+                advanceEventTime(120)
+                up()
+            }
+        }
+        fun now(key: String) =
+            ui.onNodeWithContentDescription(home.entries.getValue(key).name)
+                .fetchSemanticsNode()
+                .boundsInRoot
+                .center
+        // No edit mode first: hold, then move onto the neighbour to make a folder.
+        carry(from) { now(icons[1].apps.single()) }
+        ui.waitForIdle()
+        ui.runOnIdle {
+            assertTrue(home.editing)
+            assertNull(home.layer)
+            val folder = home.state.tiles.single { it.folder != null }
+            assertEquals(icons[1].apps + icons[0].apps, folder.apps)
+            assertEquals(
+                before.tiles.flatMap { it.apps }.sorted(),
+                home.state.tiles.flatMap { it.apps }.sorted(),
+            )
+        }
+        ui.onNodeWithContentDescription("Gotowe").performClick()
+        ui.onRoot().performTouchInput { click(to) }
+        ui.onNodeWithText("Folder").assertIsDisplayed()
+        // Held in the folder and moved: out onto the desktop cell left free above.
+        val name = home.entries.getValue(icons[0].apps.single()).name
+        val inside = ui.onNodeWithContentDescription(name).fetchSemanticsNode().boundsInRoot.center
+        carry(inside) { now(icons[0].apps.single()) }
+        ui.waitForIdle()
+        ui.runOnIdle {
+            assertNull(home.layer)
+            val out = home.state.tiles.single { it.apps == icons[0].apps }
+            assertEquals(icons[0].slot, out.slot)
+            assertEquals(icons[0].page, out.page)
+            // The folder kept one app, so it turned back into that app's icon in its place.
+            assertTrue(home.state.tiles.none { it.folder != null })
+            val left = home.state.tiles.single { it.apps == icons[1].apps }
+            assertTrue(left.isApp)
+            assertEquals(icons[1].slot, left.slot)
+        }
     }
 
     @org.junit.After
@@ -261,7 +415,11 @@ class HomeTest {
                 ui.onAllNodesWithTag("paper-" + paper, true).fetchSemanticsNodes().isNotEmpty()
             }
             val tagged =
-                ui.onAllNodes(matcher, true).fetchSemanticsNodes().associateBy {
+                // Neighbouring pages are composed off screen ahead of a swipe; count this one.
+                ui.onAllNodes(matcher, true)
+                    .fetchSemanticsNodes()
+                    .filter { it.boundsInRoot.width > 0f && it.boundsInRoot.right <= width }
+                    .associateBy {
                     it.config[androidx.compose.ui.semantics.SemanticsProperties.TestTag]
                 }
             val icons = tiles.map { t ->
@@ -310,11 +468,11 @@ class HomeTest {
     @Test
     fun downwardGestureHasOneTarget() {
         preview()
-        fun down(x: Float, y: Float, expect: Screen) {
+        fun down(x: Float, y: Float, expect: Screen, dy: Float = .23f) {
             ui.onRoot().performTouchInput {
                 swipe(
                     androidx.compose.ui.geometry.Offset(width * x, height * y),
-                    androidx.compose.ui.geometry.Offset(width * x, height * (y + .23f)),
+                    androidx.compose.ui.geometry.Offset(width * x, height * (y + dy)),
                     320,
                 )
             }
@@ -324,9 +482,56 @@ class HomeTest {
                 home.back()
             }
         }
+        // Down: the left 30% opens notifications, the rest the controls, anywhere on the page.
         down(.22f, .054f, Screen.Alerts)
         down(.83f, .054f, Screen.Tools)
-        down(.51f, .40f, Screen.Search)
+        down(.2f, .40f, Screen.Alerts)
+        down(.51f, .40f, Screen.Tools)
+        // Up: search.
+        down(.51f, .62f, Screen.Search, -.23f)
+    }
+
+    @Test
+    fun panelsSlideAwayWithSwipeUp() {
+        preview()
+        for (corner in listOf("Powiadomienia", "Narzędzia")) {
+            ui.onNodeWithContentDescription(corner).performClick()
+            ui.runOnIdle { assertEquals(1, home.stack.size) }
+            ui.onRoot().performTouchInput {
+                swipe(
+                    androidx.compose.ui.geometry.Offset(centerX, height * .86f),
+                    androidx.compose.ui.geometry.Offset(centerX, height * .4f),
+                    220,
+                )
+            }
+            ui.waitForIdle()
+            ui.runOnIdle { assertTrue(corner, home.stack.isEmpty()) }
+        }
+        ui.onNodeWithContentDescription("Zamknij").assertDoesNotExist()
+    }
+
+    @Test
+    fun touchingAClosingPanelDoesNotLeaveItStuck() {
+        preview()
+        ui.mainClock.autoAdvance = false
+        ui.onNodeWithContentDescription("Powiadomienia").performClick()
+        ui.mainClock.advanceTimeBy(1500)
+        fun pull(from: Float, to: Float) =
+            ui.onRoot().performTouchInput {
+                swipe(
+                    androidx.compose.ui.geometry.Offset(centerX, height * from),
+                    androidx.compose.ui.geometry.Offset(centerX, height * to),
+                    160,
+                )
+            }
+        pull(.86f, .4f)
+        ui.mainClock.advanceTimeBy(48)
+        // A short drag on the panel while it is still sliding away.
+        pull(.2f, .17f)
+        ui.mainClock.advanceTimeBy(3000)
+        ui.mainClock.autoAdvance = true
+        ui.runOnIdle { assertTrue(home.stack.isEmpty()) }
+        ui.onNodeWithContentDescription("Zamknij").assertDoesNotExist()
     }
 
     @Test
@@ -344,7 +549,8 @@ class HomeTest {
         capture("picker")
         ui.onNodeWithTag("choose-Photos").performClick()
         ui.onNodeWithContentDescription("Zamknij").performClick()
-        ui.onNodeWithContentDescription("Zamknij").performClick()
+        // The menu bubble closes with Back or a tap beside it.
+        ui.runOnUiThread { home.onBackPressedDispatcher.onBackPressed() }
         ui.runOnIdle { assertEquals(before, home.state) }
         openPicker()
         ui.onNodeWithTag("choose-Recorder").performScrollTo().performClick()
@@ -354,7 +560,13 @@ class HomeTest {
             assertEquals(before.tiles, home.state.tiles)
             assertEquals(home.state, LayoutStore(home.filesDir).load())
         }
-        ui.onNodeWithTag("emblem-Recorder", true).assertIsDisplayed()
+        val width = ui.onRoot().fetchSemanticsNode().boundsInRoot.width
+        assertEquals(
+            1,
+            ui.onAllNodesWithTag("emblem-Recorder", true).fetchSemanticsNodes().count {
+                it.boundsInRoot.width > 0f && it.boundsInRoot.right <= width
+            },
+        )
         openPicker()
         ui.onNodeWithText("Z aplikacji").performClick()
         ui.onNodeWithContentDescription("Zapisz").performClick()
@@ -369,7 +581,7 @@ class HomeTest {
     fun liveGlassCanBeCancelledAndReloaded() {
         preview()
         val before = home.state
-        ui.onNodeWithContentDescription("Ustawienia Luma").performClick()
+        openSettings()
         fun edit() = ui.onNodeWithText("Wygląd i szkło").performScrollTo().performClick()
         fun opacity(v: Float) {
             ui.onNodeWithContentDescription("Krycie szkła").performSemanticsAction(
@@ -497,7 +709,7 @@ class HomeTest {
             ui.activityRule.scenario.recreate()
             ui.waitUntil(7500) { !home.loading }
             assertEquals(1.3f, home.resources.configuration.fontScale, .01f)
-            ui.onNodeWithContentDescription("Ustawienia Luma").performClick()
+            openSettings()
             ui.onNodeWithText("Dostosuj ikony").performScrollTo().performClick()
             ui.onNodeWithText("Z aplikacji").performScrollTo().performClick()
             ui.onNodeWithText("Duże bez etykiet").performScrollTo().performClick()
@@ -549,6 +761,7 @@ class HomeTest {
             assertTrue(home.stack.isEmpty())
             assertEquals(before, home.state)
         }
+        ui.mainClock.advanceTimeBy(2600)
         ui.onNodeWithText("Szukaj").assertIsDisplayed()
     }
 
@@ -557,7 +770,7 @@ class HomeTest {
         preview()
         val before = home.state
         fun openStyle() {
-            ui.onNodeWithContentDescription("Ustawienia Luma").performClick()
+            openSettings()
             ui.onNodeWithText("Dostosuj ikony").performScrollTo().performClick()
         }
         openStyle()
@@ -616,7 +829,7 @@ class HomeTest {
             }
         }
         ui.runOnIdle { shadowOf(home.contentResolver).registerOutputStream(uri, data) }
-        ui.onNodeWithContentDescription("Ustawienia Luma").performClick()
+        openSettings()
         ui.onNodeWithText("Eksportuj układ").performScrollTo().performClick()
         answer(android.content.Intent.ACTION_CREATE_DOCUMENT)
         ui.waitUntil(5000) { data.size() > 0 }
@@ -667,6 +880,7 @@ class HomeTest {
         fastSwipe(Card.Clock.title, false)
         ui.onNodeWithText("Dzisiaj").assertIsDisplayed()
         fastSwipe(Card.Battery.title, true)
+        ui.mainClock.advanceTimeBy(2600)
         ui.onNodeWithText("Szukaj").assertIsDisplayed()
         fastSwipe(Card.Calendar.title, true)
         ui.onRoot().performTouchInput { swipeRight() }
@@ -693,7 +907,11 @@ class HomeTest {
         ui.onNodeWithContentDescription("Sekundy").performTextReplacement("20")
         capture("timer-start")
         ui.onNodeWithText("Uruchom odliczanie").performClick()
-        ui.onNodeWithTag("capsule").performClick()
+        // The desktop has no island: the running timer opens from the controls.
+        ui.runOnUiThread {
+            home.desktop()
+            home.open(Screen.Timer)
+        }
         ui.onNodeWithText("Pauza").performClick()
         val left = ui.runOnIdle {
             assertEquals(320000L, home.state.timerDuration)
@@ -709,59 +927,12 @@ class HomeTest {
         capture("timer-paused")
         ui.activityRule.scenario.recreate()
         ui.waitUntil(7500) { !home.loading }
-        ui.onNodeWithTag("capsule").performClick()
+        ui.runOnUiThread { home.open(Screen.Timer) }
         ui.onNodeWithText("Wznów").performClick()
         ui.runOnIdle { assertTrue(home.state.timer > home.time) }
         ui.onNodeWithText("Zatrzymaj minutnik").performClick()
-        ui.onNodeWithContentDescription("Ustawienia Luma").assertIsDisplayed()
+        ui.onNodeWithContentDescription("Narzędzia").assertIsDisplayed()
         assertEquals(0L, home.state.timerDuration)
-    }
-
-    @Test
-    fun capsuleChangesPriorityAndPromotesRemainingActivity() {
-        preview()
-        val m =
-            mockTrack(
-                home,
-                "demo.radio",
-                "Światła miasta",
-                true,
-                android.media.session.PlaybackState.ACTION_PAUSE or
-                    android.media.session.PlaybackState.ACTION_SKIP_TO_NEXT,
-            )
-        val second = mockTrack(home, Emblem.Music.packages.first(), "Druga sesja", false)
-        ui.runOnIdle {
-            Live.publish(emptyList(), listOf(m.track()!!, second.track()!!))
-            home.save(home.state.startTimer(home.time, 300000))
-        }
-        ui.onNodeWithTag("capsule-second").assertIsDisplayed()
-        capture("capsule")
-        ui.onNodeWithTag("capsule").performTouchInput { longClick() }
-        ui.onNodeWithContentDescription("Wstrzymaj").assertIsDisplayed()
-        ui.onNodeWithContentDescription("Następny").assertIsDisplayed()
-        ui.onNodeWithContentDescription("Poprzedni").assertDoesNotExist()
-        ui.onNodeWithContentDescription("Pozycja odtwarzania").assertDoesNotExist()
-        ui.onNodeWithContentDescription("Przypnij • Muzyka").performClick()
-        capture("activities")
-        ui.onNodeWithText("Wybierz odtwarzacz").performScrollTo().performClick()
-        ui.onNodeWithText("Druga sesja").performScrollTo().performClick()
-        ui.runOnIdle { assertEquals(second.sessionToken, Live.selected) }
-        ui.onNodeWithContentDescription("Wstrzymaj").assertDoesNotExist()
-        ui.onNodeWithContentDescription("Odtwórz").assertDoesNotExist()
-        ui.onNodeWithTag("activities-handle").performTouchInput {
-            swipe(center, androidx.compose.ui.geometry.Offset(center.x, -95f), 170)
-        }
-        ui.onNodeWithTag("capsule").assertContentDescriptionContains("Muzyka, Druga sesja")
-        ui.runOnIdle { Live.publish(emptyList(), listOf(m.track()!!)) }
-        ui.onNodeWithTag("capsule-second")
-            .assertContentDescriptionContains("Muzyka, Światła miasta")
-        ui.runOnIdle { home.save(home.state.stopTimer()) }
-        ui.onNodeWithTag("capsule-second").assertDoesNotExist()
-        ui.onNodeWithTag("capsule").assertContentDescriptionContains("Muzyka, Światła miasta")
-        ui.onNodeWithTag("capsule").performTouchInput { longClick() }
-        ui.runOnIdle { Live.clear() }
-        ui.onNodeWithText("Aktywności").assertDoesNotExist()
-        ui.onNodeWithContentDescription("Ustawienia Luma").assertIsDisplayed()
     }
 
     @Test
@@ -820,7 +991,7 @@ class HomeTest {
                 )
             assertFalse(home.isHome)
         }
-        ui.onNodeWithContentDescription("Ustawienia Luma").performClick()
+        openSettings()
         ui.onNodeWithText("Tryb podglądu").assertIsDisplayed()
         ui.onNodeWithText("Ustaw Luma jako ekran główny").performClick()
         ui.runOnIdle {
@@ -905,7 +1076,7 @@ class HomeTest {
             ui.onNodeWithText("3").assertIsDisplayed()
             ui.onNodeWithText("Lista").performClick()
             ui.onAllNodesWithContentDescription("Opcje powiadomienia").assertCountEquals(3)
-            ui.onNodeWithText("Aplikacje i prywatność").performClick()
+            ui.onNodeWithContentDescription("Aplikacje i prywatność").performClick()
             ui.onNodeWithText("Pokaż treść alertów").performClick()
             ui.onNodeWithContentDescription("Zamknij").performClick()
             ui.onNodeWithText("Trening").assertIsDisplayed()
@@ -1063,39 +1234,6 @@ class HomeTest {
     }
 
     @Test
-    @Config(qualifiers = "pl-rPL-w320dp-h720dp-xhdpi")
-    fun narrowCapsuleKeepsOneActionAndShowsTheRestOnHold() {
-        preview()
-        val track =
-            mockTrack(
-                home,
-                "demo.radio",
-                "Długi tytuł zawierający polskie litery • Światło na horyzoncie",
-                true,
-                android.media.session.PlaybackState.ACTION_SEEK_TO,
-            )
-        ui.runOnIdle {
-            Live.publish(emptyList(), listOf(track.track()!!))
-            home.save(
-                home.state
-                    .update(home.state.profile.copy(look = Look(still = true)))
-                    .startTimer(home.time, 90000)
-            )
-        }
-        ui.onNodeWithTag("capsule-second").assertDoesNotExist()
-        ui.onNodeWithTag("capsule").performTouchInput { longClick() }
-        ui.onNodeWithContentDescription("Przypnij • Muzyka").performScrollTo().performClick()
-        ui.onNodeWithContentDescription("Pozycja odtwarzania").performScrollTo().assertIsDisplayed()
-        ui.onNodeWithContentDescription("Zamknij").performClick()
-        ui.onNodeWithTag("capsule-second").assertDoesNotExist()
-        ui.onNodeWithTag("capsule")
-            .assertContentDescriptionContains("Muzyka, Długi tytuł", substring = true)
-        ui.onNodeWithTag("capsule").performClick()
-        ui.onNodeWithText("Multimedia").assertIsDisplayed()
-        ui.onNodeWithContentDescription("Pozycja odtwarzania").assertExists()
-    }
-
-    @Test
     @Config(shadows = [OneFailedWallpaper::class])
     fun systemWallpapersRetryOnlyTheUnsuccessfulTarget() {
         preview()
@@ -1107,6 +1245,13 @@ class HomeTest {
         ui.runOnIdle {
             manager.setIsWallpaperSupported(true)
             manager.setIsSetWallpaperAllowed(true)
+            // Different pictures for both targets, so each write can be told apart.
+            val profile = home.state.profile
+            home.save(
+                home.state.update(
+                    profile.copy(pairing = profile.pairing.copy(lock = Paper("tide")))
+                )
+            )
             home.open(Screen.Wallpapers)
         }
         assertTrue(manager.targets.isEmpty())
@@ -1185,7 +1330,7 @@ class HomeTest {
         ui.onNodeWithText("64%").assertIsDisplayed()
         capture("brightness")
         assertEquals(.64f, home.window.attributes.screenBrightness, .01f)
-        ui.onNodeWithText("Używaj jasności telefonu").performClick()
+        ui.onNodeWithContentDescription("Używaj jasności telefonu").performClick()
         ui.runOnIdle {
             assertEquals(-1f, home.window.attributes.screenBrightness, .01f)
             assertEquals(

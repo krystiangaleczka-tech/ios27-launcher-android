@@ -2,6 +2,8 @@ package pl.hibanax.luma
 
 import android.Manifest
 import android.app.ActivityOptions
+import android.app.AppOpsManager
+import android.app.usage.UsageStatsManager
 import android.app.WallpaperManager
 import android.app.role.RoleManager
 import android.appwidget.*
@@ -53,6 +55,8 @@ enum class Screen {
     WidgetSize,
     Timer,
     Remove,
+    IslandFit,
+    Arrange,
 }
 
 data class Layer(
@@ -113,6 +117,35 @@ class HomeActivity : ComponentActivity() {
     var importing by mutableStateOf(false)
         private set
 
+    /** Manual fit of the island to the camera hole, kept on this phone only. */
+    var islandFit by mutableStateOf(IslandFit())
+        private set
+
+    var islandDraft by mutableStateOf<IslandFit?>(null)
+    val island
+        get() = islandDraft ?: islandFit
+
+    fun saveIslandFit(fit: IslandFit) {
+        islandFit = fit
+        prefs.edit {
+            putFloat("islandDy", fit.dy)
+            putFloat("islandDh", fit.dh)
+            putFloat("islandDw", fit.dw)
+        }
+    }
+
+    /** Off by default: the home screen stays in portrait unless enabled in Luma settings. */
+    var landscape by mutableStateOf(false)
+        private set
+
+    fun allowLandscape(on: Boolean) {
+        landscape = on
+        prefs.edit { putBoolean("landscape", on) }
+        requestedOrientation =
+            if (on) android.content.pm.ActivityInfo.SCREEN_ORIENTATION_FULL_USER
+            else android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT
+    }
+
     val stack = mutableStateListOf<Layer>()
     val layer
         get() = stack.lastOrNull()
@@ -123,6 +156,7 @@ class HomeActivity : ComponentActivity() {
     fun open(screen: Screen, key: String = "", extra: String = "", at: Offset = Offset.Zero) {
         if (screen == Screen.Look || screen == Screen.Glass) appearance = state.profile.look
         if (screen == Screen.Tools) toolGroup = 0
+        if (screen == Screen.IslandFit) islandDraft = islandFit
         if (screen == Screen.Wallpapers) {
             pairDraft = state.profile.pairing
             wallpaperResults = emptyMap()
@@ -136,6 +170,7 @@ class HomeActivity : ComponentActivity() {
             Screen.Look,
             Screen.Glass -> appearance = null
             Screen.Wallpapers -> pairDraft = null
+            Screen.IslandFit -> islandDraft = null
             Screen.ConfirmImport -> pendingImport = null
             null -> {
                 editing = false
@@ -151,6 +186,7 @@ class HomeActivity : ComponentActivity() {
         appearance = null
         pendingImport = null
         pairDraft = null
+        islandDraft = null
         editing = false
         navigation++
     }
@@ -207,6 +243,13 @@ class HomeActivity : ComponentActivity() {
         enableEdgeToEdge(androidx.activity.SystemBarStyle.dark(android.graphics.Color.TRANSPARENT))
         rescue = savedInstanceState == null && prefs.getBoolean("starting", false)
         prefs.edit { putBoolean("starting", true) }
+        islandFit =
+            IslandFit(
+                prefs.getFloat("islandDy", 0f),
+                prefs.getFloat("islandDh", 0f),
+                prefs.getFloat("islandDw", 0f),
+            )
+        allowLandscape(prefs.getBoolean("landscape", false))
         state = store.load()
         rescue = rescue || store.recovered
         isHome = roles.isRoleHeld(RoleManager.ROLE_HOME)
@@ -294,10 +337,11 @@ class HomeActivity : ComponentActivity() {
         super.onDestroy()
     }
 
-    fun tick() {
+    fun tick(audio: Boolean = true) {
         time = System.currentTimeMillis()
         if (state.until in 1..time || state.timer in 1..time) save(state.expire(time))
-        device.readAudio()
+        // Asking the audio service each second is only worth it with the volume on screen.
+        if (audio) device.readAudio()
     }
 
     fun refreshRole() {
@@ -383,11 +427,75 @@ class HomeActivity : ComponentActivity() {
                 .onSuccess { map ->
                     entries = available(map)
                     val personal = entries.values.filter { it.personal }
-                    save(state.reconcile(personal.map { it.key }, personal.favorites()))
+                    save(state.reconcile(ranked(personal, newest = true), personal.favorites()))
                 }
                 .onFailure { message("Lista aplikacji jest niedostępna") }
             loading = false
         }
+    }
+
+    /** Time each app was in front over the last 30 days, or null without usage access. */
+    fun usage(): Map<String, Long>? {
+        val ops = getSystemService(AppOpsManager::class.java) ?: return null
+        val mode =
+            runCatching {
+                    ops.unsafeCheckOpNoThrow(
+                        AppOpsManager.OPSTR_GET_USAGE_STATS,
+                        Process.myUid(),
+                        packageName,
+                    )
+                }
+                .getOrDefault(AppOpsManager.MODE_ERRORED)
+        val allowed =
+            if (mode == AppOpsManager.MODE_DEFAULT)
+                checkSelfPermission(Manifest.permission.PACKAGE_USAGE_STATS) ==
+                    PackageManager.PERMISSION_GRANTED
+            else mode == AppOpsManager.MODE_ALLOWED
+        if (!allowed) return null
+        val stats = getSystemService(UsageStatsManager::class.java) ?: return null
+        val now = System.currentTimeMillis()
+        return runCatching {
+                stats.queryAndAggregateUsageStats(now - 30L * 24 * 60 * 60 * 1000, now).mapValues {
+                    it.value.totalTimeInForeground
+                }
+            }
+            .getOrNull()
+            ?.takeIf { it.isNotEmpty() }
+    }
+
+    /**
+     * App keys in home screen order: most used first when usage access is on, otherwise (or with
+     * [newest] and no usage data) the latest installs first, then by name.
+     */
+    fun ranked(list: List<Entry>, newest: Boolean = false): List<String> {
+        val used = usage()
+        val byName = list.sortedBy { it.title.indexKey() }
+        return when {
+            used != null -> byName.sortedByDescending { used[it.pkg] ?: 0L }
+            newest ->
+                byName.sortedByDescending {
+                    runCatching { it.info.firstInstallTime }.getOrDefault(0L)
+                }
+            else -> byName
+        }.map { it.key }
+    }
+
+    fun arrange(by: Int) {
+        val personal = entries.values.filter { it.personal }
+        val order =
+            when (by) {
+                0 -> ranked(personal)
+                1 ->
+                    personal
+                        .sortedByDescending {
+                            runCatching { it.info.firstInstallTime }.getOrDefault(0L)
+                        }
+                        .map { it.key }
+                else -> personal.sortedBy { it.title.indexKey() }.map { it.key }
+            }
+        save(state.arrange(order))
+        desktop()
+        message("Ułożono ${order.size} aplikacji na ${state.visible.size} stronach")
     }
 
     fun launch(intent: Intent, fallback: String? = null) {

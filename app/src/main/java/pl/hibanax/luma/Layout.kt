@@ -50,7 +50,7 @@ data class Look(
 
 @Serializable
 data class Paper(
-    val source: String = "dusk",
+    val source: String = "pearl",
     val x: Float = .5f,
     val y: Float = .5f,
     val zoom: Float = 1f,
@@ -60,7 +60,7 @@ data class Paper(
 @Serializable
 data class Pairing(
     val home: Paper = Paper(),
-    val lock: Paper = Paper("tide"),
+    val lock: Paper = Paper(),
     val tall: Float = 1.25f,
     val serif: Boolean = false,
     val battery: Boolean = true,
@@ -351,6 +351,47 @@ data class Layout(
         return if (back.fits()) replace(dest).replace(back) else this
     }
 
+    /**
+     * Moves [id] to [slot] on [page], as on iOS: when an icon is in the way, it and the icons
+     * after it shift one cell on in reading order (past widgets) up to the first gap, or back
+     * towards the place [id] left when that is earlier on the same page. On a full
+     * page the last one goes to the next page with room, or to a new page. Larger tiles only
+     * move to a free place or swap with a tile of their size.
+     */
+    fun place(id: String, page: String, slot: Int): Layout {
+        val src = tiles.find { it.id == id } ?: return this
+        val dest = src.copy(page = page, slot = slot)
+        if (page !in pages && page != DOCK || !dest.fits()) return this
+        if (free(dest)) return replace(dest)
+        fun small(t: Tile) = t.w == 1 && t.h == 1 && t.apps.isNotEmpty()
+        if (!small(src)) return drop(id, page, slot, combine = false)
+        var result = remove(src)
+        if (result.tiles.none { it.overlaps(dest) && small(it) }) return this
+        var carry = src
+        // On its own page the icons move towards the place it left, as in a list.
+        val back = src.page == page && src.slot < slot
+        for (cell in if (back) slot downTo 0 else slot until if (page == DOCK) 4 else 24) {
+            val spot = carry.copy(page = page, slot = cell)
+            val there = result.tiles.filter { it.overlaps(spot) }
+            when {
+                there.isEmpty() ->
+                    return if (spot.fits()) result.copy(tiles = result.tiles + spot) else this
+                there.size == 1 && small(there[0]) -> {
+                    if (!spot.fits()) return this
+                    result = result.copy(tiles = result.tiles - there[0] + spot)
+                    carry = there[0]
+                }
+            }
+        }
+        if (back || page == DOCK) return this
+        val after = result.visible.dropWhile { it != page }.drop(1)
+        val room = after.firstNotNullOfOrNull { result.firstFree(carry, it) }
+        if (room != null) return result.copy(tiles = result.tiles + room)
+        if (result.pages.size >= 256) return this
+        val next = result.addPage().select(result.current)
+        return next.copy(tiles = next.tiles + carry.copy(page = next.pages.last(), slot = 0))
+    }
+
     fun separate(id: String, position: Int): Layout {
         val tile = tiles.find { it.id == id } ?: return this
         if (tile.cards.size < 2 || position !in tile.cards.indices) return this
@@ -376,7 +417,10 @@ data class Layout(
     fun extract(folder: Tile, key: String): Layout {
         if (key !in folder.apps || folder.folder == null) return this
         val rest = folder.apps - key
-        val base = if (rest.isEmpty()) remove(folder) else replace(folder.copy(apps = rest))
+        // A folder left with one app turns back into that app's icon.
+        val base =
+            if (rest.isEmpty()) remove(folder)
+            else replace(folder.copy(apps = rest, folder = folder.folder.takeIf { rest.size > 1 }))
         return base.insert(Tile(apps = listOf(key)), folder.page)
     }
 
@@ -392,7 +436,13 @@ data class Layout(
                             else s.insert(Tile(apps = listOf(key)), s.visible.last(), true)
                         }
                 else this
-            return changed.copy(known = known + keys)
+            return changed.copy(
+                known = known + keys,
+                tiles =
+                    changed.tiles.map {
+                        if (it.folder != null && it.apps.size == 1) it.copy(folder = null) else it
+                    },
+            )
         }
         val ordered = (favorites.filter { it in keys } + keys).distinct()
         val dock =
@@ -405,13 +455,67 @@ data class Layout(
                 Tile.card(Card.Calendar, page = TODAY, slot = 2),
                 Tile.card(Card.Clock, 4, 2, TODAY, 8),
             )
+        // Every app gets a place: as many pages as the apps need, in the order given.
         return copy(tiles = starter + dock, initialized = true, known = keys.toSet())
             .let { first ->
-                ordered.drop(4).take(40).fold(first) { s, key ->
-                    s.insert(Tile(apps = listOf(key)), s.pages.last())
+                ordered.drop(4).fold(first) { s, key ->
+                    if (s.pages.size >= 256) s
+                    else s.insert(Tile(apps = listOf(key)), s.pages.last())
                 }
             }
             .select(pages.first())
+    }
+
+    /**
+     * Lays the single app icons out again in [order], from the first page on. The dock, folders,
+     * widgets and the Today view stay; pages left empty are removed, new ones added as needed.
+     */
+    fun arrange(order: List<String>): Layout {
+        val fixed = tiles.filter { it.page == DOCK || it.page == TODAY || !it.isApp }
+        val placed = fixed.flatMapTo(mutableSetOf()) { it.apps }
+        var result = pages.fold(copy(tiles = fixed)) { s, page -> s.withoutPage(page) }
+        val start = result.visible.first()
+        val queue = ArrayDeque(order.distinct().filterNot { it in placed })
+        val added = mutableListOf<Tile>()
+        for (page in result.visible) for (slot in 0 until 24) {
+            if (queue.isEmpty()) break
+            if (result.free(Tile(page = page, slot = slot)))
+                added += Tile(page = page, slot = slot, apps = listOf(queue.removeFirst()))
+        }
+        result = result.copy(tiles = result.tiles + added)
+        while (queue.isNotEmpty() && result.pages.size < 256) {
+            result = result.addPage()
+            val page = result.pages.last()
+            val batch =
+                (0 until minOf(24, queue.size)).map {
+                    Tile(page = page, slot = it, apps = listOf(queue.removeFirst()))
+                }
+            result = result.copy(tiles = result.tiles + batch)
+        }
+        return result.select(start)
+    }
+
+    /**
+     * Puts the apps of [keys] that are on no page yet onto [page], in order, and onto new pages
+     * after it when they do not fit.
+     */
+    fun fill(keys: List<String>, page: String): Layout {
+        if (page !in pages) return this
+        val queue = ArrayDeque(keys.distinct().filterNot { k -> tiles.any { k in it.apps } })
+        var result = this
+        var target = page
+        while (queue.isNotEmpty()) {
+            val batch =
+                (0 until 24)
+                    .filter { result.free(Tile(page = target, slot = it)) }
+                    .take(queue.size)
+                    .map { Tile(page = target, slot = it, apps = listOf(queue.removeFirst())) }
+            result = result.copy(tiles = result.tiles + batch)
+            if (queue.isEmpty() || result.pages.size >= 256) break
+            result = result.addPage()
+            target = result.pages.last()
+        }
+        return result
     }
 
     fun detachWidget(widgetId: Int): Layout =
@@ -482,5 +586,5 @@ data class Layout(
     }
 }
 
-val papers = listOf("dusk", "tide", "sand")
+val papers = listOf("pearl", "dusk", "tide", "sand")
 val hashPattern = Regex("[a-f0-9]{64}")

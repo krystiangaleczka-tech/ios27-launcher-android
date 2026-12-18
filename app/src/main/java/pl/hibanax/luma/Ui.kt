@@ -17,6 +17,7 @@ import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.*
@@ -28,12 +29,13 @@ import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.style.*
 import androidx.compose.ui.unit.*
 
+// Inter (OFL 1.1): open font with Polish letters and tabular figures (plan, T37).
 @OptIn(ExperimentalTextApi::class)
-val roboto =
+val sans =
     FontFamily(
         listOf(300, 400, 500, 600, 700).map { weight ->
             Font(
-                R.font.roboto,
+                R.font.inter,
                 weight = FontWeight(weight),
                 variationSettings = FontVariation.Settings(FontVariation.weight(weight)),
             )
@@ -49,13 +51,15 @@ val LocalDisplay = compositionLocalOf { IntSize(1, 1) }
 val LocalDim = compositionLocalOf { true }
 val captionStyle =
     TextStyle(
-        fontFamily = roboto,
+        fontFamily = sans,
         color = White,
         fontSize = 12.sp,
-        fontWeight = FontWeight.Medium,
-        shadow = Shadow(Color.Black.copy(.82f), Offset(0f, 1.3f), 5f),
+        fontWeight = FontWeight.Normal,
+        letterSpacing = 0.sp,
+        // R01: thin labels with only a soft shadow for contrast on a light wallpaper.
+        shadow = Shadow(Color.Black.copy(.45f), Offset(0f, 1f), 3f),
     )
-val figures = TextStyle(fontFamily = roboto, fontFeatureSettings = "tnum", letterSpacing = (-1).sp)
+val figures = TextStyle(fontFamily = sans, fontFeatureSettings = "tnum", letterSpacing = (-1).sp)
 
 @Composable fun Tone.dark() = this == Tone.Dark || (this == Tone.Auto && isSystemInDarkTheme())
 
@@ -68,35 +72,29 @@ fun Modifier.glass(
     depth: Dp = 0.dp,
 ): Modifier {
     val look = LocalLook.current
-    val blurred = LocalBackdrop.current?.frosted.takeIf { sample && !look.solid }
+    val backdrop = LocalBackdrop.current?.takeIf { sample && !look.solid }
     val screen = LocalDisplay.current
     val base = if (dark) Color(0xff191928) else Color(0xfff7f8ff)
     val opacity = if (look.solid) 1f else strength + (1f - strength) * look.opacity * .83f
     val shine = if (look.solid) 0f else .175f
-    var top by remember { mutableStateOf(Offset.Zero) }
+    // Read only while drawing: moving pages redraw the glass without recomposing it.
+    val top = remember { mutableStateOf(Offset.Zero) }
     val material =
-        if (blurred == null) Modifier
+        if (backdrop == null) Modifier
         else
-            Modifier.onGloballyPositioned {
-                    top = it.positionInRoot()
-                }
+            Modifier.onGloballyPositioned { top.value = it.positionInRoot() }
                 .drawBehind {
-                    val scale = 1.035f
-                    val w = blurred.width.toFloat() / screen.width
-                    val h = blurred.height.toFloat() / screen.height
-                    val l = (top.x * w).toInt().coerceIn(0, blurred.width - 1)
-                    val t = (top.y * h).toInt().coerceIn(0, blurred.height - 1)
-                    drawImage(
-                        blurred.asImageBitmap(),
-                        IntOffset(l, t),
-                        IntSize(
-                            (size.width * w / scale).toInt().coerceIn(1, blurred.width - l),
-                            (size.height * h / scale).toInt().coerceIn(1, blurred.height - t),
-                        ),
-                        dstSize = IntSize(size.width.toInt(), size.height.toInt()),
-                        alpha = .78f,
-                        filterQuality = FilterQuality.Low,
-                    )
+                    val at = top.value
+                    // The whole blurred wallpaper, aligned with the screen and clipped by the
+                    // shape, so the sample moves smoothly with the page instead of in 30 px steps.
+                    translate(-at.x, -at.y) {
+                        drawImage(
+                            backdrop.frostedImage,
+                            dstSize = IntSize(screen.width, screen.height),
+                            alpha = .78f,
+                            filterQuality = FilterQuality.Low,
+                        )
+                    }
                 }
     return this.then(
             if (depth > 0.dp && !look.solid) Modifier.shadow(depth, shape, clip = false)

@@ -41,11 +41,22 @@ fun HomeActivity.Launcher() {
     val dark = style.theme.dark()
     val scheme =
         if (dark) darkColorScheme(primary = Sky) else lightColorScheme(primary = Color(0xff6042c5))
-    LaunchedEffect(this) {
+    // Battery: the shared clock moves once a minute. Only a running timer, the charging badge or
+    // an open panel with live values (controls, island, timer) needs it every second. The clock
+    // widget's second hand redraws on its own.
+    val live =
+        listOf(Screen.Tools, Screen.ToolDetails, Screen.Island, Screen.Timer)
+    val fast by remember {
+        derivedStateOf {
+            state.remaining(time) > 0L || device.chargingUntil > time || layer?.screen in live
+        }
+    }
+    LaunchedEffect(this, fast) {
         lifecycle.repeatOnLifecycle(Lifecycle.State.STARTED) {
             while (isActive) {
-                tick()
-                delay(1000L - System.currentTimeMillis() % 1000L)
+                tick(audio = fast)
+                val now = System.currentTimeMillis()
+                delay(if (fast) 1000L - now % 1000L else 60_000L - now % 60_000L)
             }
         }
     }
@@ -97,103 +108,126 @@ fun HomeActivity.Launcher() {
                 else {
                     val current = layer
                     val overlay = current?.screen
+                    // Notifications and controls are pulled down over the desktop. One value, 0
+                    // hidden to 1 shown, moves the panel and sets the desktop blur and the frosted
+                    // backdrop, so the icons sharpen while the panel slides away, with no wait.
+                    val sliding = listOf(Screen.Tools, Screen.Alerts)
+                    val reveal = remember { Animatable(0f) }
+                    val fling = remember { floatArrayOf(0f) }
+                    val last = remember { arrayOfNulls<Layer>(1) }
+                    if (current != null) last[0] = current
+                    val visible by remember { derivedStateOf { reveal.value > .001f } }
+                    val panel =
+                        current?.takeIf { it.screen in sliding }
+                            ?: last[0]?.takeIf { current == null && it.screen in sliding && visible }
+                    LaunchedEffect(current) {
+                        when {
+                            current?.screen in sliding ->
+                                if (style.still) reveal.snapTo(1f)
+                                else reveal.animateTo(1f, spring(dampingRatio = .84f, stiffness = 230f))
+                            current == null && last[0]?.screen in sliding && !style.still -> {
+                                val v = fling[0]
+                                fling[0] = 0f
+                                reveal.animateTo(
+                                    0f,
+                                    spring(dampingRatio = 1f, stiffness = if (v < 0f) 300f else 420f),
+                                    initialVelocity = v,
+                                )
+                            }
+                            else -> reveal.snapTo(0f)
+                        }
+                    }
                     val blur =
                         overlay != null &&
+                            overlay !in sliding &&
                             overlay !in
                                 listOf(Screen.Look, Screen.Glass, Screen.PickColor, Screen.Editor, Screen.IslandFit)
+                    val radius = with(LocalDensity.current) { 13.dp.toPx() }
                     Box(
                         Modifier.fillMaxSize()
                             .then(if (blur && !style.solid) Modifier.blur(13.dp) else Modifier)
+                            .then(
+                                if (panel != null && !style.solid)
+                                    Modifier.graphicsLayer {
+                                        val r = radius * reveal.value.coerceIn(0f, 1f)
+                                        renderEffect =
+                                            if (r < .5f) null else BlurEffect(r, r, TileMode.Clamp)
+                                    }
+                                else Modifier
+                            )
                             .then(
                                 if (overlay != null) Modifier.clearAndSetSemantics {} else Modifier
                             )
                     ) {
                         Desktop()
                     }
-                    // Notifications and controls slide down from the top and slide back up when
-                    // closed: by a swipe up, the close button or Back.
-                    val sliding = listOf(Screen.Tools, Screen.Alerts)
-                    val last = remember { arrayOfNulls<Layer>(1) }
-                    if (current != null) last[0] = current
-                    val shown = current ?: last[0]
-                    val slides = shown?.screen in sliding && !style.still
                     if (current != null) {
                         // Keep empty space between panel controls from passing taps to the grid.
                         Box(Modifier.fillMaxSize().pointerInput(Unit) { awaitCancellation() })
                         BackHandler { back() }
                     }
-                    AnimatedVisibility(
-                        blur && image != null,
-                        enter = fadeIn(tween(if (style.still) 0 else 185)),
-                        exit = fadeOut(tween(if (slides) 260 else 0)),
-                    ) {
-                        image?.let {
-                            Image(
-                                it.frostedImage,
-                                null,
-                                Modifier.fillMaxSize(),
-                                contentScale = ContentScale.FillBounds,
+                    if ((blur || panel != null) && image != null) {
+                        val tools = (panel ?: current)?.screen.let { it == Screen.Tools || it == Screen.ToolDetails }
+                        Image(
+                            image!!.frostedImage,
+                            null,
+                            Modifier.fillMaxSize().graphicsLayer {
                                 alpha =
-                                    if (shown?.screen == Screen.Tools || shown?.screen == Screen.ToolDetails) .94f
-                                    else .62f,
-                            )
-                        }
+                                    (if (tools) .94f else .62f) *
+                                        if (panel != null) reveal.value.coerceIn(0f, 1f) else 1f
+                            },
+                            contentScale = ContentScale.FillBounds,
+                        )
                     }
-                    AnimatedVisibility(
-                        current != null,
-                        enter = EnterTransition.None,
-                        exit =
-                            if (slides)
-                                // Critically damped like an iOS sheet: quick, no bounce on the way out.
-                                slideOutVertically(
-                                    spring(
-                                        dampingRatio = 1f,
-                                        stiffness = 420f,
-                                        visibilityThreshold = IntOffset.VisibilityThreshold,
-                                    )
-                                ) {
-                                    -it
-                                } + fadeOut(tween(300, delayMillis = 60))
-                            else ExitTransition.None,
-                    ) {
-                        val panel = current ?: last[0] ?: return@AnimatedVisibility
-                        key(panel) {
-                            val top = panel.screen in sliding
-                            val enter = remember { Animatable(if (style.still) 1f else 0f) }
-                            val pull = remember { Animatable(0f) }
-                            val scope = rememberCoroutineScope()
-                            LaunchedEffect(Unit) {
-                                enter.animateTo(
-                                    1f,
-                                    // iOS-like spring (response ≈ 0.42 s, damping 0.84): a slight settle.
-                                    if (top) spring(dampingRatio = .84f, stiffness = 230f)
-                                    else tween(185, easing = LinearOutSlowInEasing),
-                                )
+                    if (panel != null) {
+                        val tint = if (panel.screen == Screen.Tools) .16f else .1f
+                        Box(
+                            Modifier.fillMaxSize().graphicsLayer {
+                                alpha = reveal.value.coerceIn(0f, 1f)
                             }
+                                .background(Color.Black.copy(tint))
+                        )
+                        key(panel) {
+                            val scope = rememberCoroutineScope()
                             Box(
                                 Modifier.fillMaxSize()
-                                    .then(
-                                        if (top) Modifier.pointerInput(Unit) { swipeAway(pull, scope, ::back) }
-                                        else Modifier
-                                    )
-                                    .graphicsLayer {
-                                        val progress = enter.value
-                                        if (top) {
-                                            // Pulled down from above the screen.
-                                            translationY = (progress - 1f) * size.height + pull.value
-                                        } else {
-                                            alpha = progress
-                                            val startTop =
-                                                panel.screen in listOf(Screen.Island, Screen.Editor)
-                                            translationY =
-                                                (1f - progress) *
-                                                    if (startTop) -60.dp.toPx() else 24.dp.toPx()
-                                            scaleX = .975f + .025f * progress
-                                            scaleY = scaleX
+                                    .pointerInput(Unit) {
+                                        swipeAway(reveal, scope) { velocity ->
+                                            fling[0] = velocity
+                                            back()
                                         }
+                                    }
+                                    .graphicsLayer {
+                                        val v = reveal.value
+                                        // Above the rest position a pull resists like a rubber band.
+                                        translationY =
+                                            if (v <= 1f) (v - 1f) * size.height
+                                            else (v - 1f) * size.height * .18f
                                     }
                             ) {
                                 Overlay(panel)
+                            }
+                        }
+                    } else if (current != null) {
+                        key(current) {
+                            val enter = remember { Animatable(if (style.still) 1f else 0f) }
+                            LaunchedEffect(Unit) {
+                                enter.animateTo(1f, tween(185, easing = LinearOutSlowInEasing))
+                            }
+                            Box(
+                                Modifier.fillMaxSize().graphicsLayer {
+                                    val progress = enter.value
+                                    alpha = progress
+                                    val startTop =
+                                        current.screen in listOf(Screen.Island, Screen.Editor)
+                                    translationY =
+                                        (1f - progress) *
+                                            if (startTop) -60.dp.toPx() else 24.dp.toPx()
+                                    scaleX = .975f + .025f * progress
+                                    scaleY = scaleX
+                                }
+                            ) {
+                                Overlay(current)
                             }
                         }
                     }
@@ -203,20 +237,25 @@ fun HomeActivity.Launcher() {
     }
 }
 
+/** False while a pager page is entirely off screen: its clocks stop ticking. */
+val LocalOnScreen = compositionLocalOf { true }
+
 /**
- * Follows a swipe up that no control inside the panel took (sliders, lists, cards), then either
- * closes the panel or springs it back.
+ * Follows a swipe up that no control inside the panel took (sliders, lists, cards). [reveal] is 1
+ * with the panel down. A long or fast swipe closes it, carrying the finger's speed; a short one
+ * springs it back.
  */
 private suspend fun PointerInputScope.swipeAway(
-    pull: Animatable<Float, AnimationVector1D>,
+    reveal: Animatable<Float, AnimationVector1D>,
     scope: CoroutineScope,
-    onClose: () -> Unit,
+    onClose: (velocity: Float) -> Unit,
 ) {
     awaitEachGesture {
         val down = awaitFirstDown(requireUnconsumed = false, pass = PointerEventPass.Final)
         val tracker = androidx.compose.ui.input.pointer.util.VelocityTracker()
         tracker.addPosition(down.uptimeMillis, down.position)
         val slop = viewConfiguration.touchSlop
+        val height = size.height.toFloat().coerceAtLeast(1f)
         var dragging = false
         while (true) {
             val e = awaitPointerEvent(PointerEventPass.Final)
@@ -228,23 +267,14 @@ private suspend fun PointerInputScope.swipeAway(
                 if (abs(d.x) > slop && abs(d.x) > abs(d.y)) break
                 if (d.y < -slop) dragging = true else continue
             }
+            val velocity = tracker.calculateVelocity().y / height
             if (!c.pressed) {
-                val velocity = tracker.calculateVelocity().y
-                val height = size.height.toFloat()
-                if (pull.value < -72.dp.toPx() || velocity < -900f)
-                    scope.launch {
-                        // Carry the finger's speed into the slide out, then close.
-                        pull.animateTo(
-                            -height,
-                            spring(dampingRatio = 1f, stiffness = 300f),
-                            initialVelocity = minOf(velocity, -1200f),
-                        )
-                        onClose()
-                    }
+                if (reveal.value < 1f - 72.dp.toPx() / height || velocity < -.9f)
+                    onClose(minOf(velocity, -1.2f))
                 else
                     scope.launch {
-                        pull.animateTo(
-                            0f,
+                        reveal.animateTo(
+                            1f,
                             spring(dampingRatio = .72f, stiffness = 340f),
                             initialVelocity = velocity,
                         )
@@ -252,9 +282,7 @@ private suspend fun PointerInputScope.swipeAway(
                 break
             }
             c.consume()
-            val y = d.y + slop
-            // Up follows the finger; down past the rest position resists like a rubber band.
-            scope.launch { pull.snapTo(if (y < 0f) y else y * .18f) }
+            scope.launch { reveal.snapTo(1f + (d.y + slop) / height) }
         }
     }
 }
@@ -374,7 +402,10 @@ private fun HomeActivity.DesktopPages(pages: List<String>) {
         return Target(if (bar) DOCK else pages[pager.currentPage - 1], y * 4 + x - anchor)
     }
     val density = LocalDensity.current
-    val frameTop = WindowInsets.safeDrawing.getTop(density)
+    // System bars and the camera cut-out, without the keyboard: the search keyboard must not
+    // re-lay the desktop out on every frame while it slides in under the blurred overlay.
+    val bars = WindowInsets.systemBars.union(WindowInsets.displayCutout)
+    val frameTop = bars.getTop(density)
     val frameLeft = WindowInsets.systemGestures.getLeft(density, LayoutDirection.Ltr)
     val frameRight = WindowInsets.systemGestures.getRight(density, LayoutDirection.Ltr)
     val surface =
@@ -457,13 +488,13 @@ private fun HomeActivity.DesktopPages(pages: List<String>) {
     Box(surface, contentAlignment = Alignment.TopCenter) {
         BoxWithConstraints(
             Modifier.windowInsetsPadding(
-                    WindowInsets.safeDrawing.only(WindowInsetsSides.Horizontal)
+                    bars.only(WindowInsetsSides.Horizontal)
                 )
                 .fillMaxSize(),
             contentAlignment = Alignment.TopCenter,
         ) {
-            val safeTop = with(density) { WindowInsets.safeDrawing.getTop(this).toDp() }
-            val safeBottom = with(density) { WindowInsets.safeDrawing.getBottom(this).toDp() }
+            val safeTop = with(density) { bars.getTop(this).toDp() }
+            val safeBottom = with(density) { bars.getBottom(this).toDp() }
             val m = homeMetrics(maxWidth, maxHeight, safeTop, safeBottom, look.large)
             val w = m.width
             val icon = m.icon
@@ -487,6 +518,13 @@ private fun HomeActivity.DesktopPages(pages: List<String>) {
             ) { n ->
                 // Pages kept ready off screen stay hidden from TalkBack until they are shown.
                 val hidden by remember { derivedStateOf { pager.settledPage != n } }
+                // Off-screen pages stop their clocks, so nothing redraws while out of sight.
+                val onScreen by remember {
+                    derivedStateOf {
+                        abs(pager.currentPage - n + pager.currentPageOffsetFraction) < 1f
+                    }
+                }
+                CompositionLocalProvider(LocalOnScreen provides onScreen) {
                 Box(
                     Modifier.fillMaxSize()
                         .then(if (hidden) Modifier.clearAndSetSemantics {} else Modifier)
@@ -557,6 +595,7 @@ private fun HomeActivity.DesktopPages(pages: List<String>) {
                             }
                         }
                     }
+                }
                 }
                 }
             }

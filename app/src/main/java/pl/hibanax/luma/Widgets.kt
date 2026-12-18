@@ -23,6 +23,7 @@ import java.time.*
 import java.time.format.DateTimeFormatter
 import kotlin.math.*
 import kotlinx.coroutines.*
+import androidx.lifecycle.repeatOnLifecycle
 
 internal fun AppWidgetProviderInfo.safeName(pm: android.content.pm.PackageManager): String =
     runCatching { loadLabel(pm) }.getOrNull()?.takeIf { it.isNotBlank() } ?: provider.packageName
@@ -78,6 +79,20 @@ fun HomeActivity.WidgetContent(tile: Tile, provider: AppWidgetProviderInfo?) {
                 val ink = if (look.style == Style.Normal || look.style == Style.Tint) White else color
                 Box(Modifier.fillMaxSize().then(face)) {
                     val radius = unit * .44f
+                    // Own one-second clock, read only while drawing: the second hand redraws
+                    // this dial and nothing else, and stops when Luma is not on screen.
+                    val clock = remember { mutableLongStateOf(System.currentTimeMillis()) }
+                    val owner = androidx.lifecycle.compose.LocalLifecycleOwner.current
+                    val onScreen = LocalOnScreen.current
+                    LaunchedEffect(owner, onScreen) {
+                        if (!onScreen) return@LaunchedEffect
+                        owner.lifecycle.repeatOnLifecycle(androidx.lifecycle.Lifecycle.State.STARTED) {
+                            while (isActive) {
+                                clock.longValue = System.currentTimeMillis()
+                                delay(1000L - System.currentTimeMillis() % 1000L)
+                            }
+                        }
+                    }
                     Canvas(
                         Modifier.size(radius * 2)
                             .align(if (tile.w > tile.h) Alignment.CenterStart else Alignment.Center)
@@ -104,9 +119,10 @@ fun HomeActivity.WidgetContent(tile: Tile, provider: AppWidgetProviderInfo?) {
                                 )
                             }
                         }
-                        hand(now.hour * 30f + now.minute * .5f, .49f, .07f, ink)
-                        hand(now.minute * 6f, .73f, .045f, ink)
-                        hand(now.second * 6f, .83f, .018f, if (ink == White) Color(0xffffb45c) else accent)
+                        val at = Instant.ofEpochMilli(clock.longValue).atZone(ZoneId.systemDefault())
+                        hand(at.hour * 30f + at.minute * .5f, .49f, .07f, ink)
+                        hand(at.minute * 6f + at.second * .1f, .73f, .045f, ink)
+                        hand(at.second * 6f, .83f, .018f, if (ink == White) Color(0xffffb45c) else accent)
                         drawCircle(ink, r * .046f)
                     }
                     if (tile.w > tile.h)

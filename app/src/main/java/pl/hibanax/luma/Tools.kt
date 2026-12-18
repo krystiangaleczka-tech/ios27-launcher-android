@@ -100,7 +100,8 @@ fun HomeActivity.Tools(p: Layer) {
     val groups = (controls.map { it.group } + 0 + group).distinct().sorted()
     val nav = if (edit) (0..3).toList() else groups
     Box(
-        Modifier.fillMaxSize().background(Color.Black.copy(.16f)).safeDrawingPadding(),
+        // The dark tint is drawn under the panel by the launcher, so it fades instead of sliding.
+        Modifier.fillMaxSize().safeDrawingPadding(),
         contentAlignment = Alignment.TopCenter,
     ) {
         Column(
@@ -138,11 +139,9 @@ fun HomeActivity.Tools(p: Layer) {
                 )
                 Round(Icons.Rounded.Settings, "Ustawienia Luma") { open(Screen.Settings) }
             }
-            // The grid is centred; the group rail sits in the right margin beside it.
+            // The grid is centred and takes the full panel width.
             BoxWithConstraints(Modifier.fillMaxWidth().weight(1f)) {
-                // Narrow margins: the grid takes most of the width, the rail a slim right edge.
-                val rail = 24.dp
-                val gridWidth = minOf(maxWidth - rail * 2, 440.dp)
+                val gridWidth = minOf(maxWidth, 440.dp)
                 val scroll = rememberScrollState()
                 BoxWithConstraints(
                     Modifier.align(Alignment.TopCenter)
@@ -282,52 +281,40 @@ fun HomeActivity.Tools(p: Layer) {
                         }
                     }
                 }
-                val content = gridWidth / 4 * max(4, rows)
-                Column(
-                    Modifier.align(Alignment.TopEnd)
-                        .padding(top = maxOf(0.dp, content / 2 - nav.size * 26.dp))
-                        .width(rail)
-                        .pointerInput(nav) {
-                        var anchor = 0f
-                        detectVerticalDragGestures(onDragStart = { anchor = 0f }) { e, y ->
-                            e.consume()
-                            anchor += y
-                            if (abs(anchor) > 44.dp.toPx()) {
-                                group =
-                                    nav[
-                                        (nav.indexOf(group) + anchor.sign.toInt()).coerceIn(
-                                            0,
-                                            nav.lastIndex,
-                                        )]
-                                anchor = 0f
-                            }
+            }
+            // Groups sit at the bottom, next to the close arrow, as a row of page marks.
+            Row(
+                Modifier.fillMaxWidth().padding(top = 6.dp),
+                horizontalArrangement = Arrangement.Center,
+                verticalAlignment = Alignment.CenterVertically,
+            ) {
+                for (n in nav) Box(
+                    Modifier.size(48.dp)
+                        .clip(CircleShape)
+                        .background(White.copy(if (group == n) .16f else 0f))
+                        .clickable {
+                            group = n
+                            selected = null
                         }
-                    },
-                    verticalArrangement = Arrangement.Center,
-                    horizontalAlignment = Alignment.CenterHorizontally,
+                        .semantics {
+                            contentDescription = "Grupa ${n+1}"
+                            this.selected = group == n
+                        },
+                    contentAlignment = Alignment.Center,
                 ) {
-                    for (n in nav) Box(
-                        Modifier.size(rail, 52.dp)
-                            .clickable {
-                                group = n
-                                selected = null
-                            }
-                            .semantics { contentDescription = "Grupa ${n+1}" },
-                        contentAlignment = Alignment.Center,
-                    ) {
-                        if (n == 0)
-                            Icon(
-                                Icons.Rounded.Favorite,
-                                null,
-                                tint = White.copy(if (group == n) 1f else .45f),
-                            )
-                        else
-                            Text(
-                                "${n+1}",
-                                color = White.copy(if (group == n) 1f else .5f),
-                                fontWeight = FontWeight.Bold,
-                            )
-                    }
+                    if (n == 0)
+                        Icon(
+                            Icons.Rounded.Favorite,
+                            null,
+                            Modifier.size(20.dp),
+                            tint = White.copy(if (group == n) 1f else .5f),
+                        )
+                    else
+                        Text(
+                            "${n+1}",
+                            color = White.copy(if (group == n) 1f else .55f),
+                            fontWeight = FontWeight.Bold,
+                        )
                 }
             }
             val chosen = controls.find { it.tool == selected }

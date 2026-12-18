@@ -80,8 +80,8 @@ fun HomeActivity.Notifications(p: Layer) {
     // R43: the panel lies on the blurred desktop, date and a large clock on top,
     // the cards at the bottom. Close and the privacy settings stay as buttons.
     Box(
+        // The dark tint is drawn under the panel by the launcher, so it fades instead of sliding.
         Modifier.fillMaxSize()
-            .background(Color.Black.copy(.1f))
             .pointerInput(Unit) { detectTapGestures { back() } }
             .safeDrawingPadding()
             .padding(horizontal = 12.dp),

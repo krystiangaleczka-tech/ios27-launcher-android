@@ -334,10 +334,11 @@ class HomeActivity : ComponentActivity() {
         super.onDestroy()
     }
 
-    fun tick() {
+    fun tick(audio: Boolean = true) {
         time = System.currentTimeMillis()
         if (state.until in 1..time || state.timer in 1..time) save(state.expire(time))
-        device.readAudio()
+        // Asking the audio service each second is only worth it with the volume on screen.
+        if (audio) device.readAudio()
     }
 
     fun refreshRole() {

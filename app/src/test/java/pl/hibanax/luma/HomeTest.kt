@@ -202,6 +202,33 @@ class HomeTest {
     }
 
     @Test
+    fun newPageOffersTheAppsThatAreOnNoPage() {
+        preview()
+        val gone = ui.runOnIdle {
+            val icons = home.state.tiles.filter { it.isApp && it.page != DOCK }.take(3)
+            home.save(icons.fold(home.state) { s, t -> s.remove(t) })
+            home.open(Screen.Pages)
+            icons.map { it.apps.single() }
+        }
+        val pages = ui.runOnIdle { home.state.pages.size }
+        ui.onNodeWithText("Dodaj stronę").performScrollTo().performClick()
+        ui.onNodeWithText("Przenieść pozostałe aplikacje?").assertIsDisplayed()
+        ui.onNodeWithText("3 aplikacji", substring = true).assertIsDisplayed()
+        ui.onNodeWithText("Przenieś aplikacje").performClick()
+        ui.onNodeWithText("Przenieść pozostałe aplikacje?").assertDoesNotExist()
+        ui.onNodeWithContentDescription("Zapisz").performClick()
+        ui.runOnIdle {
+            val s = home.state
+            assertEquals(pages + 1, s.pages.size)
+            assertEquals(gone.toSet(), s.tiles.filter { it.page == s.pages.last() }.flatMap { it.apps }.toSet())
+        }
+        // With every app on a page, a new page asks nothing.
+        ui.runOnIdle { home.open(Screen.Pages) }
+        ui.onNodeWithText("Dodaj stronę").performScrollTo().performClick()
+        ui.onNodeWithText("Przenieść pozostałe aplikacje?").assertDoesNotExist()
+    }
+
+    @Test
     fun holdAndMoveCarriesIconsIntoAndOutOfFolders() {
         preview()
         val before = home.state

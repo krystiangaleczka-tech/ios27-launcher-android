@@ -15,6 +15,7 @@ import androidx.compose.ui.geometry.*
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.*
 import androidx.compose.ui.layout.layout
+import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.platform.*
@@ -39,6 +40,16 @@ fun HomeActivity.EditMenu() {
 @Composable
 fun HomeActivity.Pages() {
     var draft by remember { mutableStateOf(state) }
+    // A page just added, while asking whether to put the apps that are on no page onto it.
+    var ask by remember { mutableStateOf<String?>(null) }
+    val missing =
+        remember(entries, draft.tiles) {
+            ranked(
+                entries.values.filter { app ->
+                    app.personal && draft.tiles.none { app.key in it.apps }
+                }
+            )
+        }
     var selected by remember { mutableStateOf<String?>(null) }
     var delta by remember { mutableFloatStateOf(0f) }
     val itemH = 116.dp
@@ -51,7 +62,17 @@ fun HomeActivity.Pages() {
     Sheet(
         "Strony",
         done = {
-            save(state.copy(pages = draft.pages, profiles = draft.profiles))
+            // Apps placed on new pages join the tiles; nothing else in the layout changed here.
+            val placed = draft.tiles.filter { it.page in draft.pages - state.pages.toSet() }
+            save(
+                state.copy(
+                    pages = draft.pages,
+                    profiles = draft.profiles,
+                    tiles =
+                        state.tiles +
+                            placed.filter { t -> state.tiles.none { t.apps.first() in it.apps } },
+                )
+            )
             desktop()
         },
     ) {
@@ -148,7 +169,57 @@ fun HomeActivity.Pages() {
                 }
             }
         }
-        Option("Dodaj stronę", icon = Icons.Rounded.Add) { draft = draft.addPage() }
+        Option("Dodaj stronę", icon = Icons.Rounded.Add) {
+            draft = draft.addPage()
+            if (missing.isNotEmpty()) ask = draft.pages.last()
+        }
+        ask?.let { page ->
+            FillPageQuestion(
+                missing.size,
+                onFill = {
+                    draft = draft.fill(missing, page)
+                    ask = null
+                },
+                onSkip = { ask = null },
+            )
+        }
+    }
+}
+
+/** Centred question after adding a page: put the apps that are on no page yet onto it? */
+@Composable
+private fun HomeActivity.FillPageQuestion(count: Int, onFill: () -> Unit, onSkip: () -> Unit) {
+    val dim = LocalDim.current
+    androidx.compose.ui.window.Dialog(onDismissRequest = onSkip) {
+        Column(
+            Modifier.widthIn(max = 300.dp)
+                .clip(RoundedCornerShape(26.dp))
+                .background(if (dim) Color(0xf2262630) else Color(0xf7f4f2f7))
+                .padding(top = 20.dp, start = 18.dp, end = 18.dp, bottom = 14.dp),
+            horizontalAlignment = Alignment.CenterHorizontally,
+            verticalArrangement = Arrangement.spacedBy(8.dp),
+        ) {
+            CompositionLocalProvider(LocalContentColor provides if (dim) White else Ink) {
+                Text(
+                    "Przenieść pozostałe aplikacje?",
+                    fontSize = 17.sp,
+                    fontWeight = FontWeight.SemiBold,
+                    textAlign = TextAlign.Center,
+                )
+                Text(
+                    when (count) {
+                        1 -> "Jednej aplikacji nie ma jeszcze na żadnej stronie."
+                        else -> "$count aplikacji nie ma jeszcze na żadnej stronie."
+                    } + " Luma ułoży je na nowej stronie, a gdy się nie zmieszczą, na kolejnych.",
+                    fontSize = 14.sp,
+                    textAlign = TextAlign.Center,
+                    color = LocalContentColor.current.copy(.72f),
+                )
+                Spacer(Modifier.height(6.dp))
+                Pill("Przenieś aplikacje", Modifier.fillMaxWidth(), true, onFill)
+                Pill("Zostaw pustą stronę", Modifier.fillMaxWidth(), onClick = onSkip)
+            }
+        }
     }
 }
 

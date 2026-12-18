@@ -23,6 +23,20 @@ class LayoutTest {
     }
 
     @Test
+    fun fillPutsOnlyAppsWithoutAPlaceOntoTheNewPageAndBeyond() {
+        val gone = start.tiles.filter { it.isApp && it.page != DOCK }.take(30)
+        val trimmed = gone.fold(start) { s, t -> s.remove(t) }
+        val fresh = trimmed.addPage()
+        val page = fresh.pages.last()
+        val keys = gone.map { it.apps.single() }
+        val s = fresh.fill(keys + apps.first(), page).verified()
+        assertEquals(apps.toSet(), s.tiles.flatMap { it.apps }.toSet())
+        assertEquals(keys.take(24), s.tiles.filter { it.page == page }.sortedBy { it.slot }.map { it.apps.single() })
+        assertEquals(fresh.pages.size + 1, s.pages.size)
+        assertEquals(keys.drop(24), s.tiles.filter { it.page == s.pages.last() }.sortedBy { it.slot }.map { it.apps.single() })
+    }
+
+    @Test
     fun arrangeLaysEveryAppOutAgainAndKeepsDockFoldersAndWidgets() {
         val icons = start.tiles.filter { it.isApp && it.page == "one" }
         val folder = start.drop(icons[1].id, icons[0].page, icons[0].slot).verified()

@@ -445,6 +445,29 @@ data class Layout(
         return result.select(start)
     }
 
+    /**
+     * Puts the apps of [keys] that are on no page yet onto [page], in order, and onto new pages
+     * after it when they do not fit.
+     */
+    fun fill(keys: List<String>, page: String): Layout {
+        if (page !in pages) return this
+        val queue = ArrayDeque(keys.distinct().filterNot { k -> tiles.any { k in it.apps } })
+        var result = this
+        var target = page
+        while (queue.isNotEmpty()) {
+            val batch =
+                (0 until 24)
+                    .filter { result.free(Tile(page = target, slot = it)) }
+                    .take(queue.size)
+                    .map { Tile(page = target, slot = it, apps = listOf(queue.removeFirst())) }
+            result = result.copy(tiles = result.tiles + batch)
+            if (queue.isEmpty() || result.pages.size >= 256) break
+            result = result.addPage()
+            target = result.pages.last()
+        }
+        return result
+    }
+
     fun detachWidget(widgetId: Int): Layout =
         copy(tiles = tiles.map { if (it.widgetId == widgetId) it.copy(widgetId = null) else it })
 
